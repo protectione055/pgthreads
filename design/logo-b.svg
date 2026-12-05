@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="pgthreads">
+  <!-- B: "> +", the start of a quoted patch line in a review mail on the list. -->
+  <rect x="1" y="1" width="30" height="30" rx="7" fill="#1f2328" stroke="#6e7781" stroke-width="1"/>
+  <path d="M7.5 10 L14.5 16 L7.5 22" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M22 10.5 V21.5 M16.5 16 H27.5" fill="none" stroke="#3fb950" stroke-width="3.4" stroke-linecap="round"/>
+</svg>

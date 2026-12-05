@@ -1,0 +1,28 @@
+# pgthreads in Docker:
+#
+#   docker compose up -d --build
+#   open http://localhost:8765
+#   docker compose exec pgthreads pgthreads sandbox image build   # once
+#
+# The port is published on this machine's 127.0.0.1 only: there is no login.
+# Comments and the mail cache live in the volume "pgthreads_data".
+name: pgthreads
+
+services:
+  pgthreads:
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+    image: pgthreads:latest
+    ports:
+      - "127.0.0.1:${PGTHREADS_PORT:-8765}:8765"
+    volumes:
+      - data:/data
+      # Lets pgthreads start sandbox containers next to itself.  Anything
+      # that takes over this container can use the host's Docker through
+      # it.  Leave it out and everything but sandboxes still works.
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
+    restart: unless-stopped
+
+volumes:
+  data:

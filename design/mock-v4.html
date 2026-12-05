@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en" data-screen="a">
+<head>
+<meta charset="utf-8">
+<title>pgthreads mock v4</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Same structure and colours as today. Three behaviours are drawn here:
+   1 the thread remembers where you stopped, 4 you can reply without a patch, 5 mails are easier to read. */
+:root {
+  --bg: #ffffff; --bg2: #f6f8fa; --bg3: #eaeef2; --fg: #1f2328; --dim: #656d76; --line: #d0d7de;
+  --accent: #0969da; --accent-fg: #ffffff; --soft: #ddf4ff;
+  --patch-bg: #dafbe1; --patch-fg: #1a7f37; --com-bg: #fff1cc; --com-fg: #7d4e00; --you-bg: #ecdfff; --you-fg: #6639ba;
+  --area-bg: #eaeef2; --area-fg: #57606a;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1117; --bg2: #161b22; --bg3: #21262d; --fg: #e6edf3; --dim: #8b949e; --line: #30363d;
+    --accent: #4493f8; --accent-fg: #ffffff; --soft: #10284a;
+    --patch-bg: #12331f; --patch-fg: #56d364; --com-bg: #3a2c0b; --com-fg: #e3b341; --you-bg: #2c2147; --you-fg: #c297ff;
+    --area-bg: #21262d; --area-fg: #9da7b3;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1117; --bg2: #161b22; --bg3: #21262d; --fg: #e6edf3; --dim: #8b949e; --line: #30363d;
+  --accent: #4493f8; --accent-fg: #ffffff; --soft: #10284a;
+  --patch-bg: #12331f; --patch-fg: #56d364; --com-bg: #3a2c0b; --com-fg: #e3b341; --you-bg: #2c2147; --you-fg: #c297ff;
+  --area-bg: #21262d; --area-fg: #9da7b3;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--sans); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--bg2); border-radius: 6px; padding: 4px 12px; }
+button:hover { background: var(--bg3); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+button.link { border: 0; background: none; padding: 0; color: var(--accent); }
+.dim { color: var(--dim); }
+.grow { flex: 1; }
+
+.top { position: sticky; top: 0; z-index: 10; height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: var(--bg2); border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; font-size: 16px; color: var(--fg); }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--bg); padding: 4px 14px; font-weight: 600; color: var(--dim); }
+.seg button.on { background: var(--accent); color: var(--accent-fg); }
+.sync, .me { font-size: 12.5px; color: var(--dim); white-space: nowrap; }
+.sync button { font-size: 12.5px; padding: 2px 10px; margin-left: 8px; background: var(--bg); }
+
+.tag { display: inline-block; font-size: 11.5px; font-weight: 600; line-height: 20px; padding: 0 8px; border-radius: 999px; white-space: nowrap; }
+.tag.patch { background: var(--patch-bg); color: var(--patch-fg); }
+.tag.committer { background: var(--com-bg); color: var(--com-fg); }
+.tag.you { background: var(--you-bg); color: var(--you-fg); }
+.tag.area { background: var(--area-bg); color: var(--area-fg); font-weight: 500; }
+.tags { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.app { display: grid; grid-template-columns: 320px minmax(0, 1fr); }
+.side { position: sticky; top: 48px; height: calc(100vh - 48px); overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 12px 10px 110px; }
+.search { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 6px 10px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--dim); margin: 10px 2px 8px; }
+.filters button { background: var(--bg); color: var(--dim); border-radius: 999px; padding: 1px 10px; font-size: 12px; font-weight: 600; line-height: 20px; }
+.row { display: block; padding: 8px 10px; border-radius: 6px; margin-bottom: 2px; color: var(--fg); }
+.row:hover { background: var(--bg3); text-decoration: none; }
+.row.on { background: var(--bg); box-shadow: inset 3px 0 0 var(--accent); }
+.row b { display: block; font-weight: 600; font-size: 13.5px; line-height: 1.4; }
+.row .s { font-size: 12px; color: var(--dim); margin: 2px 0 6px; }
+.row .s .new { color: var(--accent); font-weight: 600; }
+
+.main { min-width: 0; padding: 22px 32px 120px; }
+.screen { display: none; max-width: 860px; }
+[data-screen="a"] .screen.a, [data-screen="b"] .screen.b { display: block; }
+h1 { font-size: 20px; margin: 2px 0 4px; overflow-wrap: anywhere; }
+.facts { font-size: 13px; color: var(--dim); margin: 0 0 8px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 14px 0 16px; }
+.tabs a { padding: 8px 14px; color: var(--fg); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs a.on { border-bottom-color: var(--accent); font-weight: 600; }
+.tabs a span { color: var(--dim); font-weight: 400; margin-left: 4px; }
+
+/* 5: one comfortable reading column */
+.mail { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 14px; }
+.mh { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 14px; background: var(--bg2); border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; font-size: 13px; }
+.mh b { font-size: 14px; }
+.mail pre { margin: 0; padding: 14px 16px; font: 14px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 80ch; }
+.quoted { padding: 10px 16px 0; font-size: 12.5px; color: var(--dim); }
+.att { margin: 12px 16px 0; display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; font: 12px var(--mono); background: var(--patch-bg); color: var(--patch-fg); border-radius: 6px; padding: 3px 10px; }
+.att a { font: 600 12.5px var(--sans); color: var(--patch-fg); text-decoration: underline; }
+.above { font-size: 13px; color: var(--dim); text-align: center; border: 1px dashed var(--line); border-radius: 6px; padding: 7px; margin-bottom: 14px; }
+
+/* 1: where you stopped */
+.newline { display: flex; align-items: center; gap: 12px; margin: 20px 0 14px; color: var(--accent); font-size: 13px; font-weight: 600; }
+.newline::before, .newline::after { content: ""; flex: 1; height: 2px; background: var(--accent); border-radius: 2px; }
+.mail.new { border-color: var(--accent); }
+.mail.new .mh { background: var(--soft); }
+.end { font-size: 13px; color: var(--dim); margin-top: 18px; }
+
+/* 4: reply without a patch */
+mark { background: var(--soft); color: inherit; border-radius: 3px; padding: 1px 0; }
+.quote-btn { display: inline-block; margin: 6px 0 2px; font: 600 12.5px var(--sans); background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 6px; padding: 3px 10px; }
+.quote-btn:hover { background: var(--accent); filter: brightness(1.1); }
+.compose { border: 1px solid var(--accent); border-radius: 6px; margin: 0 0 14px 36px; }
+.compose .ch { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 14px; background: var(--soft); border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; font-size: 13px; }
+.compose textarea { display: block; width: 100%; min-height: 150px; border: 0; background: var(--bg); padding: 12px 16px; font: 14px/1.65 var(--mono); resize: vertical; outline: none; }
+.compose .cf { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--dim); }
+.tip { font-size: 13px; color: var(--dim); margin: 0 0 14px; }
+
+.mockbar { position: fixed; left: 0; right: 0; bottom: 12px; z-index: 50; width: fit-content; max-width: calc(100% - 20px); margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; padding: 5px 10px; font-size: 12px; background: var(--bg); border: 1px dashed var(--dim); border-radius: 10px; box-shadow: 0 2px 12px rgba(0, 0, 0, .15); }
+.mockbar b { color: var(--dim); margin: 0 4px; }
+.mockbar button { border: 0; background: none; padding: 3px 9px; color: var(--dim); }
+.mockbar button[aria-pressed="true"] { background: var(--bg3); color: var(--fg); }
+.mockbar i { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
+@media (max-width: 800px) { .app { grid-template-columns: minmax(0, 1fr); } .side { display: none; } .main { padding: 16px 16px 130px; } .compose { margin-left: 0; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#">pgthreads</a>
+  <div class="seg"><button class="on">bugs</button><button>hackers</button></div>
+  <span class="grow"></span>
+  <span class="sync">Synced 2h ago<button>Sync</button></span>
+  <span class="me">sam@example.org</span>
+</header>
+
+<div class="app">
+<aside class="side">
+  <input class="search" type="search" placeholder="Search, or an archive link or bug number">
+  <div class="filters">Show only <button>patch</button><button>committer</button><button>you</button><button>no reply yet</button></div>
+  <div id="rows"></div>
+</aside>
+
+<main class="main">
+
+<!-- ====================== A: a thread you come back to, with new mail -->
+<section class="screen a">
+  <div class="dim" style="font-size:13px">pgsql-bugs · BUG #19981</div>
+  <h1>Wrong result from merge join with NULLS FIRST on a partitioned table</h1>
+  <div class="facts">Reported by Priya Raman · 9 replies · last mail 18m ago · CommitFest <a href="#">7812</a>, needs review · <button class="link">2 earlier entries</button></div>
+  <div class="tags"><span class="tag patch">patch</span><span class="tag committer">committer</span><span class="tag you">you</span><span class="tag area">planner</span></div>
+  <nav class="tabs"><a class="on" href="#">Thread<span>10 mails</span></a><a href="#">Patches<span>3 versions</span></a></nav>
+
+  <div class="above">Mails #1 to #6 are above, you have read them · <button class="link">Go to the first mail</button></div>
+
+  <div class="mail">
+    <div class="mh"><b>Sam Rivera</b><span class="tag you">you</span><span class="dim">2d ago · answers #6</span><span class="grow"></span><button class="link">Reply</button><a href="#" class="dim">#7</a></div>
+    <div class="quoted">&#9656; 2 quoted lines</div>
+<pre>v2 fixes the test case from the report, but I think a DESC
+NULLS LAST index is still wrong.  With
+
+create index on m (k desc nulls last);
+
+the same query loses the row for k = 150 again.</pre>
+  </div>
+
+  <div class="newline">3 new mails since you were here, 2 days ago</div>
+
+  <div class="mail new">
+    <div class="mh"><b>Daniel Okafor</b><span class="dim">1d ago · answers #7</span><span class="grow"></span><button class="link">Reply</button><a href="#" class="dim">#8</a></div>
+    <div class="quoted">&#9656; 4 quoted lines</div>
+<pre>You're right, I can see it.  The flip is applied before
+reverse_sort, so the two cancel out for a DESC index.  I'll
+send a new version.</pre>
+  </div>
+  <div class="mail new">
+    <div class="mh"><b>Daniel Okafor</b><span class="dim">2h ago · answers #8</span><span class="grow"></span><button class="link">Reply</button><a href="#" class="dim">#9</a></div>
+    <div class="att">v3-0001-Flip-nulls_first-for-backward-index-scans.patch <a href="#">Review</a></div>
+<pre>Attached is v3, which takes both from the scan direction.
+It adds a test for the DESC NULLS LAST case.</pre>
+  </div>
+  <div class="mail new">
+    <div class="mh"><b>Marta Kowalczyk</b><span class="tag committer">committer</span><span class="dim">18m ago · answers #9</span><span class="grow"></span><button class="link">Reply</button><a href="#" class="dim">#10</a></div>
+    <div class="quoted">&#9656; 3 quoted lines</div>
+<pre>Thanks, v3 looks right to me.  I'd like the test to cover a
+plain DESC index too, since that is the common case.</pre>
+  </div>
+  <div class="end">That is the end of the thread. The latest patch is v3. <a href="#">Review v3</a></div>
+</section>
+
+<!-- ============================ B: a thread with no patch, writing a reply -->
+<section class="screen b">
+  <div class="dim" style="font-size:13px">pgsql-bugs · BUG #19978</div>
+  <h1>pg_dump fails on a view with a whole-row reference to a dropped column</h1>
+  <div class="facts">Reported by Akiko Mori · no replies yet · 3h ago</div>
+  <div class="tags"><span class="tag area">pg_dump</span></div>
+  <nav class="tabs"><a class="on" href="#">Thread<span>1 mail</span></a><a href="#" class="dim">Patches<span>none yet</span></a></nav>
+
+  <p class="tip">Select text in a mail to quote it in a reply, or use Reply to answer the whole mail.</p>
+
+  <div class="mail">
+    <div class="mh"><b>Akiko Mori</b><span class="dim">reported the bug · 3h ago</span><span class="grow"></span><button class="link">Reply</button><a href="#" class="dim">#1</a></div>
+<pre>PostgreSQL 18.1.  pg_dump fails on this schema:
+
+create table t (a int, b int);
+create view v as select t from t;
+alter table t drop column b;
+
+<mark>pg_dump: error: query failed: ERROR:  column "b" does not exist</mark>
+<button class="quote-btn">Quote in a reply</button>
+
+psql can still select from the view, so I think only pg_dump
+is affected.</pre>
+  </div>
+
+  <div class="compose">
+    <div class="ch"><b>Your reply to #1</b><span class="dim">to pgsql-bugs, Akiko Mori</span><span class="grow"></span><span class="dim">kept as a draft</span></div>
+<textarea spellcheck="false">On Sat, Dec 5, 2026, Akiko Mori wrote:
+&gt; pg_dump: error: query failed: ERROR:  column "b" does not exist
+
+I can reproduce this on master.  Does it also fail for you on
+17, or only on 18?
+</textarea>
+    <div class="cf"><span>Your draft stays with this thread until you copy it out.</span><span class="grow"></span><button>Discard</button><button class="primary">Copy as a mail</button></div>
+  </div>
+</section>
+
+</main>
+</div>
+
+<div class="mockbar">
+  <b>mock</b>
+  <button data-go="a">Coming back to a thread</button><button data-go="b">Replying without a patch</button>
+  <i></i>
+  <button data-theme-set="auto">Auto</button><button data-theme-set="light">Light</button><button data-theme-set="dark">Dark</button>
+</div>
+
+<script>
+(function () {
+  var T = [
+    { n: 19981, t: 'Wrong result from merge join with NULLS FIRST on a partitioned table', re: 9, ago: '18m', p: 1, c: 1, y: 1, a: 'planner', nw: '3 new since you read it' },
+    { n: 19979, t: 'DETACH PARTITION CONCURRENTLY leaves an orphan check constraint', re: 2, ago: '2h', p: 1, a: 'partitioning' },
+    { n: 19978, t: 'pg_dump fails on a view with a whole-row reference to a dropped column', re: 0, ago: '3h', a: 'pg_dump', x: 'you have a draft' },
+    { n: 18754, t: 'Logical replication cannot restart if the client sent a CopyDone', re: 9, ago: '3h', p: 1, c: 1, a: 'replication' },
+    { n: 19926, t: 'Incorrect join selectivity for <> with NULLs', re: 3, ago: '22h', p: 1, y: 1, a: 'planner', nw: '1 new since you read it' },
+    { n: 19970, t: 'Standby crashes replaying XLOG_DBASE_CREATE_FILE_COPY after a restart', re: 6, ago: '1d', p: 1, c: 1, a: 'recovery', x: 'commit c0b8b3f, back-patched to 14' },
+    { n: 19968, t: 'psql \\d+ shows the wrong storage for a domain over an array', re: 0, ago: '1d', a: 'psql' },
+    { n: 19961, t: 'could not open relation with OID after REINDEX CONCURRENTLY', re: 14, ago: '3d', c: 1, y: 1, a: 'indexes' }
+  ];
+  var root = document.documentElement, at = { a: 0, b: 2 };
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function draw() {
+    document.getElementById('rows').innerHTML = T.map(function (r, i) {
+      return '<a class="row' + (i === at[root.dataset.screen] ? ' on' : '') + '" href="#" data-go="' + (i === 2 ? 'b' : 'a') + '"><b>' + esc(r.t) + '</b><div class="s">#' + r.n + ' · ' +
+        (r.re ? r.re + ' replies' : 'no replies yet') + ' · ' + r.ago + ' ago' + (r.nw ? ' · <span class="new">' + r.nw + '</span>' : '') + (r.x ? ' · ' + esc(r.x) : '') + '</div><span class="tags">' +
+        (r.p ? '<span class="tag patch">patch</span>' : '') + (r.c ? '<span class="tag committer">committer</span>' : '') +
+        (r.y ? '<span class="tag you">you</span>' : '') + (r.a ? '<span class="tag area">' + esc(r.a) + '</span>' : '') + '</span></a>';
+    }).join('');
+    document.querySelectorAll('.mockbar [data-go]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.go === root.dataset.screen)); });
+    document.querySelectorAll('[data-theme-set]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeSet === (root.dataset.theme || 'auto'))); });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-go], [data-theme-set], a[href="#"]');
+    if (!b) return;
+    e.preventDefault();
+    if (b.dataset.go) { root.dataset.screen = b.dataset.go; window.scrollTo(0, 0); }
+    else if (b.dataset.themeSet) { if (b.dataset.themeSet === 'auto') delete root.dataset.theme; else root.dataset.theme = b.dataset.themeSet; }
+    draw();
+  });
+  draw();
+})();
+</script>
+</body>
+</html>

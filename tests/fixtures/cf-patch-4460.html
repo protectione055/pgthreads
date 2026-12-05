@@ -1,0 +1,1706 @@
+
+
+
+ <!DOCTYPE html>
+ <html>
+  <head>
+   <title>Implement row pattern recognition feature</title>
+   <meta name="description" content="PostgreSQL patch by Tatsuo Ishii (ishii), Jian He (stayreal), Henson Choi (assam258.gmail.com) in the Commitfest PG20-4 commitfest." />
+   <meta property="og:title" content="Implement row pattern recognition feature" />
+   <meta property="og:description" content="PostgreSQL patch by Tatsuo Ishii (ishii), Jian He (stayreal), Henson Choi (assam258.gmail.com) in the Commitfest PG20-4 commitfest." />
+   <meta property="og:type" content="website" />
+   <meta property="og:site_name" content="PostgreSQL Commitfest" />
+   <meta property="og:url" content="https://commitfest.postgresql.org/patch/4460/" />
+   <link rel="stylesheet" href="/media/commitfest/css/jquery-ui.css" type="text/css">
+   <link rel="stylesheet" href="/media/commitfest/css/bootstrap.css?v=5.3.7" />
+   <link rel="stylesheet" href="/media/commitfest/css/bootstrap-icons.css" />
+   <link rel="stylesheet" href="/media/commitfest/css/selectize.bootstrap5.css" />
+   <link rel="stylesheet" href="/media/commitfest/css/commitfest.css?v=08b14c26-f702-48f1-8e17-2959677caaaf" />
+   <link rel="shortcut icon" href="/media/commitfest/favicon.ico" />
+   
+   
+  </head>
+  <body>
+  <!-- Main Navigation -->
+   <nav class="navbar navbar-expand-sm navbar-dark bg-dark mb-3">
+    <div class="container-fluid">
+     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar" aria-controls="mainNavbar" aria-expanded="false" aria-label="Toggle navigation">
+      <span class="navbar-toggler-icon"></span>
+     </button>
+     <div class="collapse navbar-collapse" id="mainNavbar">
+      <div class="navbar-content-wrapper">
+       <ul class="navbar-nav me-auto mb-2 mb-sm-0">
+        <li class="nav-item">
+         <a class="nav-link" href="/">Home</a>
+        </li>
+        <li class="nav-item">
+         <a class="nav-link" href="/63/new/">New Patch</a>
+        </li>
+        <li class="nav-item">
+         <a class="nav-link" href="/current/">Current CF</a>
+        </li>
+        <li class="nav-item">
+         <a class="nav-link active" href="/open/">Open CF</a>
+        </li>
+        <li class="nav-item">
+         <a class="nav-link" href="/draft/">Draft CF</a>
+        </li>
+        <li class="nav-item dropdown">
+         <a class="nav-link dropdown-toggle" href="#" id="moreDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+          More
+         </a>
+         <ul class="dropdown-menu" aria-labelledby="moreDropdown">
+          <li><a class="dropdown-item" href="/activity/">Activity Log</a></li>
+          <li><a class="dropdown-item" href="/archive/">All Commitfests</a></li>
+         </ul>
+        </li>
+        <li class="nav-item">
+         <a class="nav-link" href="/help/">Help</a>
+        </li>
+       </ul>
+       <div class="navbar-actions d-flex gap-2 align-items-center">
+        <form method="GET" action="/search/">
+         <div class="input-group" style="width: 300px;">
+          <input type="text" class="form-control" name="searchterm" placeholder="Email Message-ID or keywords">
+          <button type="submit" class="btn btn-secondary">
+           <i class="bi bi-search"></i>
+          </button>
+         </div>
+        </form>
+        <a class="btn btn-secondary" href="https://github.com/postgres/pgcommitfest" target="_blank"><img class="github-logo" src="/media/commitfest/github-mark.svg"/> Contribute</a>
+       </div>
+      </div>
+     </div>
+    </div>
+   </nav>
+
+   <div class="container-fluid">
+
+    <nav aria-label="breadcrumb">
+     <ol class="breadcrumb">
+      
+       <li class="breadcrumb-item"><a href="/">Home</a></li>
+       
+        <li class="breadcrumb-item"><a href="/63/">Commitfest PG20-4</a></li>
+       
+       <li class="breadcrumb-item active" aria-current="page">Implement row pattern recognition feature</li>
+      
+     </ol>
+     <div class="float-end">
+      
+       <a href="/account/login/?next=/patch/4460/">Log in</a>
+      
+      
+     </div>
+    </nav>
+
+    
+     <h1>Implement row pattern recognition feature</h1>
+    
+
+    
+
+    
+ 
+  
+ 
+ <form method="post" style="margin-bottom:5px;"><input type="hidden" name="csrfmiddlewaretoken" value="Tkcc5lqIiDoTIh1NAfV069BH4WvDZsaIauTYgwX7V6WbJkIU9n956wcWKUi2EXnL">
+ 
+  
+  <a class="btn btn-secondary" href="/account/login/?next=/patch/4460/">Log in to edit</a>
+  <button type="button" class="btn btn-secondary" data-bs-toggle="modal" data-bs-target="#reviewModal">Review</button>
+ 
+
+</form>
+
+ <table class="table table-bordered">
+  <tbody>
+   <tr>
+    <th>ID</th>
+    <td><a href="/patch/4460">4460</a></td>
+   </tr>
+   <tr>
+    <th>Title</th>
+    <td>Implement row pattern recognition feature</td>
+   </tr>
+   <tr>
+    <th>CI (CFBot)</th>
+    <td>
+     
+      <a href="https://github.com/postgresql-cfbot/postgresql/compare/cf/4460~1...cf/4460" title="View last patch set on GitHub"><img class="github-logo" src="/media/commitfest/github-mark.svg"/></a>
+      
+       <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47346161777/attempts/1">
+        <span class="badge bg-secondary">Summary</span></a>
+      
+      
+       
+        <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47346161777/job/145086292847" title="Determine enabled jobs: COMPLETED"><img src="/media/commitfest/new_success.svg"/></a>
+       
+      
+       
+        <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47346161777/job/145086366202" title="SanityCheck: COMPLETED"><img src="/media/commitfest/new_success.svg"/></a>
+       
+      
+       
+        <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47346161777/job/145087425083" title="Linux - Meson (32-bit): COMPLETED"><img src="/media/commitfest/new_success.svg"/></a>
+       
+      
+       
+        <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47346161777/job/145087425104" title="Windows - MinGW - Meson: COMPLETED"><img src="/media/commitfest/new_success.svg"/></a>
+       
+      
+       
+        <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47346161777/job/145087425106" title="Windows - Visual Studio - Slice 1/2: COMPLETED"><img src="/media/commitfest/new_success.svg"/></a>
+       
+      
+       
+        <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47346161777/job/145087425127" title="Linux - Autoconf: COMPLETED"><img src="/media/commitfest/new_success.svg"/></a>
+       
+      
+       
+        <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47346161777/job/145087425146" title="Windows - Visual Studio - Slice 2/2: COMPLETED"><img src="/media/commitfest/new_success.svg"/></a>
+       
+      
+       
+        <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47346161777/job/145087425172" title="macOS - Meson: COMPLETED"><img src="/media/commitfest/new_success.svg"/></a>
+       
+      
+       
+        <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47346161777/job/145087425302" title="CompilerWarnings: COMPLETED"><img src="/media/commitfest/new_success.svg"/></a>
+       
+      
+       
+        <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47346161777/job/145087425703" title="Linux - Meson (64-bit): COMPLETED"><img src="/media/commitfest/new_success.svg"/></a>
+       
+      
+     
+     
+      <button class="btn btn-secondary" title="This adds the following to your clipboard (needs to be run in an existing git repo):
+                                               git remote add commitfest https://github.com/postgresql-cfbot/postgresql.git
+                                               git fetch commitfest cf/4460
+                                               git checkout commitfest/cf/4460" onclick="addGitCheckoutToClipboard(4460)">Copy git checkout commands</button>
+     
+     
+    </a>
+   </td>
+  </tr>
+  <tr>
+   <th>Stats (from CFBot)</th>
+   <td>
+    
+     
+      Patch version: v56,
+     
+     Patch count: 8,
+     First patch: <span class="additions">+828</span><span class="deletions">&#8722;19</span>,
+     All patches: <span class="additions">+70230</span><span class="deletions">&#8722;306</span>
+    
+   </tr>
+   <tr>
+    <th>Tags</th>
+    <td>
+     
+      <span class="badge" style="background-color: #198754;" title="SQL command implementation and enhancement">SQL Commands</span>
+     
+    </td>
+   </tr>
+   <tr>
+    <th>Created</th>
+    <td>2023-07-26 12:28:19</td>
+   </tr>
+   <tr>
+    <th style="white-space: nowrap;">Last modified</th>
+    <td>2026-12-01 00:00:11 (4 days ago)</td>
+   </tr>
+   <tr>
+    <th style="white-space: nowrap;">Latest email</th>
+    <td>2026-12-04 22:58:12 (19 hours ago)</td>
+   </tr>
+   <tr>
+    <th>Status</th>
+    <td>
+     <div style="margin-bottom: 3px;"><a href="/63/">PG20-4</a> (2027-01-01 – 2027-01-31): <span class="badge bg-secondary">Needs review</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/62/">PG20-3</a> (2026-11-01 – 2026-11-30): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/61/">PG20-2</a> (2026-09-01 – 2026-09-30): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/59/">PG20-1</a> (2026-07-01 – 2026-07-31): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/58/">PG19-Final</a> (2026-03-01 – 2026-04-09): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/57/">PG19-4</a> (2026-01-01 – 2026-01-31): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/56/">PG19-3</a> (2025-11-01 – 2025-11-30): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/55/">PG19-2</a> (2025-09-01 – 2025-09-30): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/53/">PG19-1</a> (2025-07-01 – 2025-07-31): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/52/">2025-03</a> (2025-03-01 – 2025-04-08): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/51/">2025-01</a> (2025-01-01 – 2025-01-31): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/50/">2024-11</a> (2024-11-01 – 2024-11-30): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/49/">2024-09</a> (2024-09-01 – 2024-09-30): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/48/">2024-07</a> (2024-07-01 – 2024-07-31): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/47/">2024-03</a> (2024-03-01 – 2024-04-08): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/46/">2024-01</a> (2024-01-01 – 2024-01-31): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/45/">2023-11</a> (2023-11-01 – 2023-12-04): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+     <div style="margin-bottom: 3px;"><a href="/44/">2023-09</a> (2023-09-01 – 2023-09-30): <span class="badge bg-warning">Moved to different CF</span></div>
+    
+    </td>
+   </tr>
+   <tr>
+    <th>Target version</th>
+    <td><span class="badge bg-secondary">20</span></td>
+   </tr>
+   <tr>
+    <th>Authors</th>
+    <td>Tatsuo Ishii (ishii), Jian He (stayreal), Henson Choi (assam258.gmail.com)</td>
+   </tr>
+   <tr>
+    <th>Reviewers</th>
+    <td>
+     Vik Fearing (xocolatl), Jacob Champion (jchampion), Ningwei Chen (chen-5033), Henson Choi (assam258.gmail.com)
+     
+      <a class="btn btn-secondary float-end" href="/account/login/?next=/patch/4460/">Log in to become reviewer</a>
+     
+    </td>
+   </tr>
+   <tr>
+    <th>Committer</th>
+    <td>
+     
+    </td>
+   </tr>
+   <tr>
+    <th>Links</th>
+    <td>
+     
+     
+    </td>
+   </tr>
+   <tr>
+    <th>Emails</th>
+    <td>
+     
+      <div style="float:right"><button class="btn btn-secondary" onclick="location.href='/account/login/?next=/63/4460/%3Fattachthreadnow'">Attach thread</button></div>
+     
+     <dl>
+      
+       <dt><a href="https://www.postgresql.org/message-id/flat/20230625.210509.1276733411677577841.t-ishii@sranhm.sra.co.jp">Row pattern recognition</a> <button type="button" class="btn-close btn-close-nofloat" title="Detach this thread" onclick="detachThread(63,4460,'20230625.210509.1276733411677577841.t-ishii@sranhm.sra.co.jp')"></button></dt>
+       <dd>
+        First at <a href="https://www.postgresql.org/message-id/20230625.210509.1276733411677577841.t-ishii@sranhm.sra.co.jp">2023-06-25 12:05:09</a> by Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt;<br/>
+        Latest at <a href="https://www.postgresql.org/message-id/20261205.075812.221383779267071111.ishii@postgresql.org">2026-12-04 22:58:12</a> by Tatsuo Ishii &lt;ishii at postgresql.org&gt;<br/>
+        
+         
+          Latest attachment (<a href="https://www.postgresql.org/message-id/attachment/210855/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20261205.075812.221383779267071111.ishii@postgresql.org">2026-12-04 22:58:12</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; <button type="button" class="btn btn-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#att4191" title="Show all attachments">+</button>
+          <div id="att4191" class="collapse">
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/210855/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20261205.075812.221383779267071111.ishii@postgresql.org">2026-12-04 22:58:12</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/210808/v56-0001-Row-pattern-recognition-patch-for-raw-parser-v56.patch">v56-0001-Row-pattern-recognition-patch-for-raw-parser-v56.patch</a>) at <a href="https://www.postgresql.org/message-id/20261204.190821.931907274691277467.ishii@postgresql.org">2026-12-04 10:08:21</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/210436/nocfbot-0001-Apply-review-comments-on-RPR-deparse-node-output-and-d.txt">nocfbot-0001-Apply-review-comments-on-RPR-deparse-node-output-and-d.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBR8UWL93aEGX1wyjSMXAFqoQuEwa7YSCrAX1KrN_eErQ@mail.gmail.com">2026-12-01 07:45:46</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/209317/v55-0001-Row-pattern-recognition-patch-for-raw-parser-v55.patch">v55-0001-Row-pattern-recognition-patch-for-raw-parser-v55.patch</a>) at <a href="https://www.postgresql.org/message-id/20261117.181959.2095644820042588039.ishii@postgresql.org">2026-11-17 09:19:59</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/208936/nocfbot-0001-update-rpr-explain-expected.txt">nocfbot-0001-update-rpr-explain-expected.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zA7eFMiRRJAgHoaQ1S6YZWmMz7P=83kXnavg1jVq+NTyQ@mail.gmail.com">2026-11-13 02:20:39</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/207005/v55-0001-Separate-resolving-the-reduced-frame-from-consuming-it.txt">v55-0001-Separate-resolving-the-reduced-frame-from-consuming-it.txt</a>) at <a href="https://www.postgresql.org/message-id/CACJufxFEwTRc4JEbRoYVWPYE-KM6B=7qWYtg6SpsZHfA2U3fWw@mail.gmail.com">2026-10-21 13:33:12</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/207058/v54-0001-Row-pattern-recognition-patch-for-raw-parser-v54.patch">v54-0001-Row-pattern-recognition-patch-for-raw-parser-v54.patch</a>) at <a href="https://www.postgresql.org/message-id/20261020.215625.378436972315669596.ishii@postgresql.org">2026-10-20 12:56:25</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/206577/v54-0001-Remove-RPRNavExpr.navno.txt">v54-0001-Remove-RPRNavExpr.navno.txt</a>) at <a href="https://www.postgresql.org/message-id/CACJufxEZ0c+rUcoraRYcjySB_2ArQ_yADxFmV2V=3js0NBPZRQ@mail.gmail.com">2026-10-17 02:38:00</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/206127/v54-0003-Remove-WindowAggState.nfaStateSize.txt">v54-0003-Remove-WindowAggState.nfaStateSize.txt</a>) at <a href="https://www.postgresql.org/message-id/CACJufxGxfpHnr1a0iu0K3kKoxw7A8cot5POYnYVw+64Q7JDHow@mail.gmail.com">2026-10-13 03:40:29</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/205731/nocfbot-0001-define-in-grouping.txt">nocfbot-0001-define-in-grouping.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDsYugq506ou49PU+Ok+4Umn5n59Qs5wYofvKyfEpvZJQ@mail.gmail.com">2026-10-08 01:14:00</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/205208/v54-0001-Remove-define_walker-and-validate-navigation-at-Pa.txt">v54-0001-Remove-define_walker-and-validate-navigation-at-Pa.txt</a>) at <a href="https://www.postgresql.org/message-id/CACJufxEGf2=W-Sx8cCcKV2jr8XCYeteBEjdBAW_HUJOwXkT-yQ@mail.gmail.com">2026-10-01 09:30:48</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/204263/wip-define-window-input-fix.txt">wip-define-window-input-fix.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zAqyZcN2MSEQYS4sZgV-+wvx924VPn3upRH_rLwaucO0w@mail.gmail.com">2026-09-20 09:00:46</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/204154/wip-nav-offset-crash-fix.txt">wip-nav-offset-crash-fix.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDwXWsb_ATce=1yBgioFDTaTBDOGUvEy0NaDXcfN3ZTEw@mail.gmail.com">2026-09-18 05:53:09</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/204149/wip-define-row-nulltest-fix.patch">wip-define-row-nulltest-fix.patch</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBufaHrGyJK4zzQ-U9YZLVmhpBOjBuLugzqdtwE_qf7Nw@mail.gmail.com">2026-09-18 03:21:10</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/204034/wip-coalesce-define-fix.patch">wip-coalesce-define-fix.patch</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBv7eNz8g84+D7U3P8ZpSMBNesdUozN4o7pnj8AemhE7Q@mail.gmail.com">2026-09-17 07:47:40</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/204045/v53-0001-Row-pattern-recognition-patch-for-raw-parser-v53.patch">v53-0001-Row-pattern-recognition-patch-for-raw-parser-v53.patch</a>) at <a href="https://www.postgresql.org/message-id/20260917.163057.1588388144770747815.ishii@postgresql.org">2026-09-17 07:30:57</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/203557/wip-rpr-define-whole-row-check-placement.txt">wip-rpr-define-whole-row-check-placement.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBTQ4HFj2bJacNVtbfNu=7x30BDLoDbvBh5uQ7aOjtXHQ@mail.gmail.com">2026-09-10 14:05:43</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/203503/no_need_change_transformWholeRowRef.txt">no_need_change_transformWholeRowRef.txt</a>) at <a href="https://www.postgresql.org/message-id/CACJufxH8qSmCjaSTRDc3UdazsogW4V8Xm+QQT+UPwKS+tuhukg@mail.gmail.com">2026-09-10 06:15:46</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/203393/wip-check-for-interrupts-in-nfa-expansion.txt">wip-check-for-interrupts-in-nfa-expansion.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCuex4qU44vxA5gmGTieh9GQn2xZxT2o4-bfeOWaBLV=w@mail.gmail.com">2026-09-09 05:33:28</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/203415/v52-0001-Row-pattern-recognition-patch-for-raw-parser-v52.patch">v52-0001-Row-pattern-recognition-patch-for-raw-parser-v52.patch</a>) at <a href="https://www.postgresql.org/message-id/20260909.083254.1114820008821748010.ishii@postgresql.org">2026-09-08 23:32:54</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/203296/wip-readme-cut-duplicated-sections-rev-001.txt">wip-readme-cut-duplicated-sections-rev-001.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zA0NOHKkvojRCdzYnaHLd87new3HQR7d+AXoxfSTVvqxg@mail.gmail.com">2026-09-08 04:36:45</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/203281/nocfbot-0002-pipe-single-character-token.txt">nocfbot-0002-pipe-single-character-token.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBQPaWQpe0suz=En3CS7LNcLH4rLgLwyJZw4p=f1yMhWw@mail.gmail.com">2026-09-08 02:59:33</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/203214/nocfbot-0001-pg-nodiscard-before-static.txt">nocfbot-0001-pg-nodiscard-before-static.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDWbJUJWjfGBCp8eCyvaJcdr3jjXkAke8toVEd_zd8MUA@mail.gmail.com">2026-09-07 10:13:41</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/202702/wip-0001-pin-define-column-names.txt">wip-0001-pin-define-column-names.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCXuuCYekjpSDWipby6-Joe2LOcS59oaNQtE0kc+0oV6g@mail.gmail.com">2026-08-31 13:21:42</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/202898/v51-0001-Row-pattern-recognition-patch-for-raw-parser-v51.patch">v51-0001-Row-pattern-recognition-patch-for-raw-parser-v51.patch</a>) at <a href="https://www.postgresql.org/message-id/20260830.085916.766912411854237650.ishii@postgresql.org">2026-08-29 23:59:16</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/202418/wip-0001-resolve-offset-evaluation-once-for-all-again.txt">wip-0001-resolve-offset-evaluation-once-for-all-again.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCu41CvzYb-bLeFSAQQtnJtBi9pWRA=t2m0yANQQab=dw@mail.gmail.com">2026-08-26 15:11:54</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/202328/nocfbot-1003-stringtonode-ctx.txt">nocfbot-1003-stringtonode-ctx.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zB1N_f+yfv7ONra8e6NqBvRc0aHog0=M0AhtC6A4Gj4Xg@mail.gmail.com">2026-08-26 03:24:55</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/202374/nocfbot-0001-revert-mark-position-elog.txt">nocfbot-0001-revert-mark-position-elog.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBEMn5DaqmCPZ-br51=orAJ3_HTOR=bHGmVDTggpMUYwA@mail.gmail.com">2026-08-26 01:02:56</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/202099/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260821.150607.2246281277916887622.ishii@postgresql.org">2026-08-21 06:06:07</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/201946/v51-0001-refactor-nodeWindowAgg.c-and-execRPR.c.nocfbot">v51-0001-refactor-nodeWindowAgg.c-and-execRPR.c.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxEFwed7MwSVgPG-tYjo2WN_QF=kd3QnqAJePaScx+otVw@mail.gmail.com">2026-08-19 07:34:55</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/201525/v50-0001-Add-a-warning-in-select.sgml.nocfbot">v50-0001-Add-a-warning-in-select.sgml.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxHhm29mpV_qc6xt33LaUvwZ+LHAQuy3EGuzqJoTYrxvow@mail.gmail.com">2026-08-12 05:09:08</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/200751/v50-0001-Row-pattern-recognition-patch-for-raw-parser-v50.patch">v50-0001-Row-pattern-recognition-patch-for-raw-parser-v50.patch</a>) at <a href="https://www.postgresql.org/message-id/20260728.114746.1464988776774515403.ishii@postgresql.org">2026-07-28 02:47:46</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/200545/nocfbot-0001-fix-upper-expr-signature.txt">nocfbot-0001-fix-upper-expr-signature.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zAVKXvUB3p2g7CW4As=x92MVz-j95ETbiFTsCpfZbncGA@mail.gmail.com">2026-07-26 11:01:55</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/200144/nocfbot-0001-fix-upper-expr-signature.txt">nocfbot-0001-fix-upper-expr-signature.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDF-jqo=m+pcuPB1h_sG1t+nY08acjBEcfD=1KoQN4JOQ@mail.gmail.com">2026-07-19 12:20:47</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/200143/nocfbot-initial_p-rename.txt">nocfbot-initial_p-rename.txt</a>) at <a href="https://www.postgresql.org/message-id/CACdN0M4D8B4YqNS1rRE24usH_Rm5p-YYjKhWGXNMCgHEu6+Mng@mail.gmail.com">2026-07-19 09:03:32</a> from 신성준 &lt;shinsj4653 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/199777/nocfbot-0001-fix-upper-expr-signature.txt">nocfbot-0001-fix-upper-expr-signature.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zA3=q53D5mvqssKWmhKBi9r+dUbP3bjAf=_vuvSk0RpzA@mail.gmail.com">2026-07-13 13:55:05</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/199659/v51-0003-Introduce-execution-struct-RprNavState.rpr">v51-0003-Introduce-execution-struct-RprNavState.rpr</a>) at <a href="https://www.postgresql.org/message-id/CACJufxF66R0RjrwB8Pu+12jK-xfOWmj4d02EifHz0VQi1KHJFQ@mail.gmail.com">2026-07-11 07:45:54</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/199069/v50-0002-Drop-the-shared-nav_traversal_walker-for-RPR-DEFINE.nocfbot">v50-0002-Drop-the-shared-nav_traversal_walker-for-RPR-DEFINE.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxGdUQgx+ekZPkQTRqYrLe2fkWfWWww9yO9gKQPAq0183A@mail.gmail.com">2026-07-03 03:55:43</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/199059/v50-0001-Evaluate-navigation-offset-once-at-one-place.nocfbot">v50-0001-Evaluate-navigation-offset-once-at-one-place.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxFfMJAMc0R6g4f7Bwr47QDY+OBr2vzqqMRbCzjdD9vR2g@mail.gmail.com">2026-07-03 00:36:49</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198990/v50-0001-refactor-DEFINE-volatile-expression-check.nocfbot">v50-0001-refactor-DEFINE-volatile-expression-check.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxEkjgPKeXiakXvb_9TEcz+nG+wiEtcTR3GS2Lx4ZTYssg@mail.gmail.com">2026-07-02 04:14:55</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198816/nocfbot-0001-drop-blank-line-churn.txt">nocfbot-0001-drop-blank-line-churn.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zB0X_DGOxng3wUgAY59X80VwwYBDZLvUJQVApqMWnGx3A@mail.gmail.com">2026-06-30 00:07:11</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198708/v50-0021-adjust-rpr_base-expected-output.patch">v50-0021-adjust-rpr_base-expected-output.patch</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCd+gzpYSsC04NsKyCJeneChVZCaBP540d0p2=c3abvvw@mail.gmail.com">2026-06-28 10:12:22</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198601/nocfbot-ignore-nulls-errmsg.txt">nocfbot-ignore-nulls-errmsg.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCBN3QZP6g3P5Yv5sOdJgUZE6iLs=5HxOyyOn7wkKXrMA@mail.gmail.com">2026-06-26 01:37:23</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198476/nocfbot-absorb-bounded-outer-test.txt">nocfbot-absorb-bounded-outer-test.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zC71Lv4UFyMBhoK0gAAUfJ97-7fbj0cVShQDYryWCYqqg@mail.gmail.com">2026-06-24 06:04:09</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198470/v50-0001-parse_func-minor-cleanup-in-ParseRPRNavCall.nocfbot">v50-0001-parse_func-minor-cleanup-in-ParseRPRNavCall.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxE80E13g575_ywVjDat-Lmmx3WkukzqRvb936P0jA4h6w@mail.gmail.com">2026-06-24 05:12:30</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198467/v50-0001-refactor-absorbability-helper-functions.nocfbot">v50-0001-refactor-absorbability-helper-functions.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxHJG_FWo2e+jyG9ynfE0+65eEWA_6qq1mEJO1z3G2V8Hg@mail.gmail.com">2026-06-24 02:33:24</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198420/nocfbot-coverage.tgz">nocfbot-coverage.tgz</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zADXbf9aGu-54RTRJPhxYmA1gb_8GV94Q0gAftfv79pjA@mail.gmail.com">2026-06-23 14:28:18</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198669/v49-0001-Row-pattern-recognition-patch-for-raw-parser-v49.patch">v49-0001-Row-pattern-recognition-patch-for-raw-parser-v49.patch</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zChW=nM9J18wdF2wMa2KesFO53fkbVRudkJ_bstdxzfOQ@mail.gmail.com">2026-06-23 14:27:15</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198300/coverage.tgz">coverage.tgz</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDG=5kJa=snRXuwARvVS1SEvLyiV84igPZx4nYu62EWNA@mail.gmail.com">2026-06-22 07:07:43</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198238/nocfbot-0001-drop-blank-line-churn.txt">nocfbot-0001-drop-blank-line-churn.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCsaf=WedELLjqLe3BV_8dWiO1DPDGA9sXj4qhe+=-XXw@mail.gmail.com">2026-06-21 06:39:11</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198223/v49-0001-Row-pattern-recognition-patch-for-raw-parser-v49.patch">v49-0001-Row-pattern-recognition-patch-for-raw-parser-v49.patch</a>) at <a href="https://www.postgresql.org/message-id/20260619.203901.1981089207355838490.ishii@postgresql.org">2026-06-19 11:39:01</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198171/v48-0002-Refactor-RPR-build-and-variable-logic.nocfbot">v48-0002-Refactor-RPR-build-and-variable-logic.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxHEu+zYWdpi4gP7FbL+fjMhk8VOF7LJDU4CG=ZMYEPb-w@mail.gmail.com">2026-06-19 06:21:24</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/198056/v48-0001-Refactor-ParseFuncOrColumn-and-ParseRPRNavCall.nocfbot">v48-0001-Refactor-ParseFuncOrColumn-and-ParseRPRNavCall.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxG6rKfd0WtsVZgzcoh8vOEwo_8UDWkuOd888ATavNv_uw@mail.gmail.com">2026-06-17 05:14:09</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/197886/v48-0001-v48-misc-refactoring.nocfbot">v48-0001-v48-misc-refactoring.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxFAQhbOD9EVCTAy-VwDbG4446N10GsxCcgdpFnjHO1Efw@mail.gmail.com">2026-06-15 06:32:01</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/197931/v48-0001-Row-pattern-recognition-patch-for-raw-parser-v48.patch">v48-0001-Row-pattern-recognition-patch-for-raw-parser-v48.patch</a>) at <a href="https://www.postgresql.org/message-id/20260613.212530.63949290085162247.ishii@postgresql.org">2026-06-13 12:25:30</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/197726/v47-0003-refactor-volatile-expression-check.nocfbot">v47-0003-refactor-volatile-expression-check.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxG57=ddtbN=5RZCzhxWDYXvocKmB7NtZy+DoqZuhxb_DA@mail.gmail.com">2026-06-12 10:52:52</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/197733/nocfbot-0002-Unify-RPR-DEFINE-walkers-and-reject-volatile-call.txt">nocfbot-0002-Unify-RPR-DEFINE-walkers-and-reject-volatile-call.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDYxq0d3exCDwvKncD0kaL2uehDir6HXo4r5DXMitKrSg@mail.gmail.com">2026-06-11 10:29:48</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/197538/v47-0004-another-v47-misc-refactoring.nocfbot">v47-0004-another-v47-misc-refactoring.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxFnwdQSApt2vWwYCd0gtf+JjFDxT2hbxHi=+dhFJc+-1g@mail.gmail.com">2026-06-09 08:57:20</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/197467/nocfbot-0004-Reclassify-DEFINE-qualifier-check-and-reword-diag.txt">nocfbot-0004-Reclassify-DEFINE-qualifier-check-and-reword-diag.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCd1pA6vCaMD7e3hB3Ou+=mZziB1=CO_tBybuAiE5K=vQ@mail.gmail.com">2026-06-09 04:31:57</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/197215/v47-0001-v47-rpr-reformat-gram.y-and-improve-regression-tests.nocfbot">v47-0001-v47-rpr-reformat-gram.y-and-improve-regression-tests.nocfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxFpfVRSHMtB=L8ojW7NeCpkuq4PpRMMR_XFmf=uZ9xBTA@mail.gmail.com">2026-06-04 09:20:07</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/196920/nocfbot-0001-Add-DEFINE-non-volatile-baseline-to-rpr_integrati.txt">nocfbot-0001-Add-DEFINE-non-volatile-baseline-to-rpr_integrati.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zAuHwqUfqJOD4PDUkWsxTfTytNaandq11Kddw2bfCcpvQ@mail.gmail.com">2026-05-30 14:08:38</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/196912/v47-0002-remove-nfa-related-function-name.no-cfbot">v47-0002-remove-nfa-related-function-name.no-cfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxEsaU8GQ4yeXTWhAO8VjbrZTh5CpvUqz=4a3T0Cwz44pA@mail.gmail.com">2026-05-30 06:45:25</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/196806/v47-0001-misc-refactor-for-v47-ExecRPRProcessRow.no-cfbot">v47-0001-misc-refactor-for-v47-ExecRPRProcessRow.no-cfbot</a>) at <a href="https://www.postgresql.org/message-id/CACJufxGX17thWuEOq1tM5xbRHz2HXm1asooZC3GV25MYGmYqLQ@mail.gmail.com">2026-05-28 13:23:59</a> from jian he &lt;jian.universality at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/196702/nocfbot-0015-RPR-raw-walker-coverage.txt">nocfbot-0015-RPR-raw-walker-coverage.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zD7vCLCb+vxpO3P-NsDUZ=JcN8EGCV0dz0BNgBKsbOGcQ@mail.gmail.com">2026-05-26 22:31:02</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/196605/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260524.171139.1720602000749196206.ishii@postgresql.org">2026-05-24 08:11:39</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/196236/nocfbot-0012-rpr_integration-B7-recursive-CTE-cases.txt">nocfbot-0012-rpr_integration-B7-recursive-CTE-cases.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDJb6K7SdY7NHucKDZN_pZpOCbsA1Cy5_EpCZkqvdphKA@mail.gmail.com">2026-05-13 04:15:20</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/196201/nocfbot-0012-rpr_integration-B7-recursive-CTE-cases.txt">nocfbot-0012-rpr_integration-B7-recursive-CTE-cases.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBg7y5frYxReua1dczXkMK-7fk6bkVo5ZQXDYxpxe0cwA@mail.gmail.com">2026-05-12 07:01:05</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/196195/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260512.150328.1502361632049642572.ishii@postgresql.org">2026-05-12 06:03:28</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/196114/nocfbot-0001-DEFINE-non-volatile-baseline.txt">nocfbot-0001-DEFINE-non-volatile-baseline.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCL9UtiYthrSaXCmhFMK6Q3YQ6BQGgae7C9en2k=S9doA@mail.gmail.com">2026-05-09 07:43:18</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/196020/nocfbot-0001-DEFINE-non-volatile-baseline.txt">nocfbot-0001-DEFINE-non-volatile-baseline.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zAf-vCJvnTuiFF_85BHozgBC5aGLoNOUSuSonoXZhkEnA@mail.gmail.com">2026-05-07 12:41:46</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/195902/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260505.184228.594389150715346967.ishii@postgresql.org">2026-05-05 09:42:28</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/195807/v47-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v47-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20260502.140304.670813149418899420.ishii@postgresql.org">2026-05-02 05:03:04</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/195759/nocfbot-0001-Remove-unused-regex-include.txt">nocfbot-0001-Remove-unused-regex-include.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBdwAUDNs_WFdLkFF=ewhkDkv-AqizVEVzhsfremGFb4w@mail.gmail.com">2026-05-01 17:11:00</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/195217/nocfbot-0001-Remove-unused-regex-include.txt">nocfbot-0001-Remove-unused-regex-include.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBHrBBM2KYKJYSvP=vr=6fv7kFDr8qZZWFd7==sb4VMxg@mail.gmail.com">2026-04-19 13:52:26</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/194871/nocfbot-0001-Remove-unused-regex-include.txt">nocfbot-0001-Remove-unused-regex-include.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zB7rAEJtT6hXgF85=_Tj8Nti45ZHbQw26gxTF2DBs3hJw@mail.gmail.com">2026-04-12 07:27:26</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/194356/nocfbot-0001-Remove-unused-regex-include.txt">nocfbot-0001-Remove-unused-regex-include.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDEDtJEf6aO=x3qhPOs8kXmsha7Q8ROJXE8VZNp+Dxe2A@mail.gmail.com">2026-04-05 12:50:53</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/193946/nocfbot-0001-Remove-unused-regex-include.txt">nocfbot-0001-Remove-unused-regex-include.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCB31g2bkRAWhDZVaegx+Z2JnF-zBxfXD7nunWttYi6Gg@mail.gmail.com">2026-04-02 03:51:05</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/193599/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260330.133428.1197197778850463943.ishii@postgresql.org">2026-03-30 04:34:28</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/193542/nocfbot-0001-Remove-unused-regex-regex.h-include-from-nodeWindowA.txt">nocfbot-0001-Remove-unused-regex-regex.h-include-from-nodeWindowA.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBCF3dwSjStmG0kJqw_y1z8QD73Rf1G58QTKEvd9tScwA@mail.gmail.com">2026-03-29 12:13:47</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/193021/v46-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v46-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20260322.142326.546998002680149319.ishii@postgresql.org">2026-03-22 05:23:26</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/192775/nocfbot-0001-Fix-mergeGroupPrefixSuffix-max-increment.txt">nocfbot-0001-Fix-mergeGroupPrefixSuffix-max-increment.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBbrnx2fjK2s+Jgx6TSOdnKAPawXbHeX49WqmX9ji+Hdg@mail.gmail.com">2026-03-20 15:36:18</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/192571/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260319.103930.390354862957599874.ishii@postgresql.org">2026-03-19 01:39:30</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/192483/v45-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v45-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20260318.204139.106185544494720182.ishii@postgresql.org">2026-03-18 11:41:39</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/191868/rpr_nav_nesting_test.txt">rpr_nav_nesting_test.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zC001P9_rpKwAiq=+hOvTV_orBchbzipZnRRzdU-UWg1A@mail.gmail.com">2026-03-13 00:53:39</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/191770/0013-fix-define-boolean-coercion.txt">0013-fix-define-boolean-coercion.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zAFv0E_EhFxZueJ1n9pZpPaTVChMhDmndzugzovgz0o2Q@mail.gmail.com">2026-03-11 23:52:08</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/191473/0001-fix-elog-lowercase.txt">0001-fix-elog-lowercase.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCvHz=tHkggP37OoQH8R0ux4j_CJdBTiPUg-L=6cVMyWg@mail.gmail.com">2026-03-08 14:24:55</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/191460/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260308.084722.1574081784704713701.ishii@postgresql.org">2026-03-07 23:47:22</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/191342/nocfbot-0001-fix-elog-message-to-use-lowercase-per-postgresql-con.txt">nocfbot-0001-fix-elog-message-to-use-lowercase-per-postgresql-con.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBH=6nh6Yg9EuohthTgzHgtbhtvLYAnabg6mCHQPLLpqQ@mail.gmail.com">2026-03-06 04:38:30</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/191200/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260304.153822.445473532741409674.ishii@postgresql.org">2026-03-04 06:38:22</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/191009/v44-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v44-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20260302.141823.129040280886273031.ishii@postgresql.org">2026-03-02 05:18:23</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190936/nocfbot-0011-define-cost.txt">nocfbot-0011-define-cost.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBdtRuAfyEX6eqtprY8ejGXqo6ndrpy0LPEHSzGWDvpxw@mail.gmail.com">2026-03-01 11:02:38</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190809/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260227.113733.1986003944279104973.ishii@postgresql.org">2026-02-27 02:37:33</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190763/RPR_NFA_Algorithm_Guide.txt">RPR_NFA_Algorithm_Guide.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDCwjuzomxnsR5uO-d7D-1RD53M7Nb1USTm738YyNRwpw@mail.gmail.com">2026-02-26 13:46:01</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190752/nocfbot-0001-32bit-test-fix.txt">nocfbot-0001-32bit-test-fix.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBx8EV3EGb9UDoWkrQhNyGoWUmEas2br3zWFPu1L6YyfQ@mail.gmail.com">2026-02-26 13:34:03</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190607/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260224.204417.914253025244188300.ishii@postgresql.org">2026-02-24 11:44:17</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190593/nocfbot-0007-Refactor-create_windowagg_plan-to-remove-bare-variab.patch">nocfbot-0007-Refactor-create_windowagg_plan-to-remove-bare-variab.patch</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zAc4CQDMP5WVuNZq5q6A_CymN5xwrva38df3okrtYdYsw@mail.gmail.com">2026-02-24 04:38:32</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190582/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260224.115625.1966558814200895991.ishii@postgresql.org">2026-02-24 02:56:25</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190569/nocfbot-0003-alt-dfs-early-termination.patch">nocfbot-0003-alt-dfs-early-termination.patch</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zAxEqdyoOgx4u0A2RXu829CE-RJbJjg1jVz00j3aSYryQ@mail.gmail.com">2026-02-24 01:28:19</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190519/nocfbot-0003-DFS-early-termination.patch">nocfbot-0003-DFS-early-termination.patch</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDcrF9_m5FnWFgdrCpxjTqdH2ZMDmpKXevMG4KBHJsw4w@mail.gmail.com">2026-02-22 11:09:52</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190385/disallow_prev_next_other_than_in_DEFINE.txt">disallow_prev_next_other_than_in_DEFINE.txt</a>) at <a href="https://www.postgresql.org/message-id/20260219.134751.1095180149902968829.ishii@postgresql.org">2026-02-19 04:47:51</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190207/v43-fix-rpr-explain-32bit.txt">v43-fix-rpr-explain-32bit.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zA7FjgFGgVHXKUP2pXzctdioELseTKA8wgMJOS1gv_+8g@mail.gmail.com">2026-02-16 15:09:04</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190145/v43-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v43-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20260215.180652.676783304925959084.ishii@postgresql.org">2026-02-15 09:06:52</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190136/0001-Fix-non-ASCII-characters-in-RPR-code-and-comments.txt">0001-Fix-non-ASCII-characters-in-RPR-code-and-comments.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zB+W+xBJpYNzRLzh6BH9HrFycTjoPUnVvnU1BT_7RR8Bw@mail.gmail.com">2026-02-14 14:58:10</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/190069/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260213.204650.823915400821412238.ishii@postgresql.org">2026-02-13 11:46:50</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/189751/Fix-RPR-crash-and-refactor.txt">Fix-RPR-crash-and-refactor.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBpgH_06Utd9r1rVYDLaF-UuTtT1_W69bVeEP4MBzvDBQ@mail.gmail.com">2026-02-08 16:05:10</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/189653/fixme-and-storage.txt">fixme-and-storage.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDKsfzrLwvrMTwdHwzq9v38g3Tn1UC=excb0RFntqqh3w@mail.gmail.com">2026-02-05 14:28:37</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/189625/nfa_init_consistency.txt">nfa_init_consistency.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zA=BDm=e04aNFYe3Az0CzPipK+HHzu1KGHiLOg+r_z8XQ@mail.gmail.com">2026-02-05 00:46:06</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/189540/Fix-non-ASCII-characters.txt">Fix-non-ASCII-characters.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDtstKUcKsH3FJuKeZ=ykXFWKO1Lz80JXEn9y8BeQeYNQ@mail.gmail.com">2026-02-03 08:40:01</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/189510/fix_non_ascii.txt">fix_non_ascii.txt</a>) at <a href="https://www.postgresql.org/message-id/20260203.090039.1140229154610300206.ishii@postgresql.org">2026-02-03 00:00:39</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/189464/v42-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v42-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20260202.162000.2139438609347688347.ishii@postgresql.org">2026-02-02 07:20:00</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188746/v41-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v41-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20260120.192834.851691491560414956.ishii@postgresql.org">2026-01-20 10:28:34</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188713/rpr_explain.out">rpr_explain.out</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCMSKRSEML5kL0AaouR1noVG26HEBbpi_E6eTsDZ3E9RQ@mail.gmail.com">2026-01-20 03:29:14</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188712/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20260120.122040.920837361806700655.ishii@postgresql.org">2026-01-20 03:20:40</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188708/0001-Refactor-NFA-absorption-logic.txt">0001-Refactor-NFA-absorption-logic.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCfR=oezO_RH7whxGRPwCjX7un1Q6P43G_2j=+QH0XoXQ@mail.gmail.com">2026-01-19 23:35:14</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188684/0001-Refactor-NFA-absorption-logic.txt">0001-Refactor-NFA-absorption-logic.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zAGLOF_qporKahnL8ajSu_eXZYsJN2M1cEeF5n5GWSNdQ@mail.gmail.com">2026-01-19 13:48:20</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188623/v40-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v40-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20260118.210929.125236923268769711.ishii@postgresql.org">2026-01-18 12:09:29</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188601/0001-Add-NFA-statistics-and-improve-pattern-optimization.txt">0001-Add-NFA-statistics-and-improve-pattern-optimization.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zC0ZYrjGR40u8On9w1d_fZC=O0D_JF548D6n5VNr-PkSA@mail.gmail.com">2026-01-17 12:37:38</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188531/v39-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v39-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20260116.134422.281440144321973927.ishii@postgresql.org">2026-01-16 04:44:22</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188520/0002-Refactor-update_reduced_frame.txt">0002-Refactor-update_reduced_frame.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zC1Ui2=xjoPQ_9CAfP4vPW6utFWc+a7Vb_j_aaBB0YM4Q@mail.gmail.com">2026-01-15 23:44:42</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188488/0001-Test-cases-from-Jacob.txt">0001-Test-cases-from-Jacob.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zAUSSiEgNSiwQSRd2FT094rC3BoCJawqERDOv-fZ97rKw@mail.gmail.com">2026-01-15 13:28:39</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188463/v38-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v38-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20260115.135624.129228241654677659.ishii@postgresql.org">2026-01-15 04:56:24</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188402/0001-NFA-based-pattern-matching.txt">0001-NFA-based-pattern-matching.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zAgyfStcRAdm9j6QrA9p0pOk3scxpmkAkxi3goSdgxo7Q@mail.gmail.com">2026-01-14 15:31:32</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/188191/0001-grammar-and-AST-structure.txt">0001-grammar-and-AST-structure.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zChxC051WsfPrfTaJ0N362QPkj3vLnQ9pbAC-eYeco9NQ@mail.gmail.com">2026-01-12 06:44:18</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/187715/matcher_standalone.html">matcher_standalone.html</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zBZBi5-H+JN7LS0EgDBfH2SLgq_U4UjBhS9EozLCynrHw@mail.gmail.com">2026-01-04 15:47:58</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/187707/v37-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v37-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20260104.230144.459442917975422383.ishii@postgresql.org">2026-01-04 14:01:44</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/187689/0001-parser-Add-and_patch.txt">0001-parser-Add-and_patch.txt</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zCQkrPyZ86QFwmcM7Jq8anUCJWNXsSGtDNVWhWnrpOW9A@mail.gmail.com">2026-01-03 11:11:06</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/187616/valgrind.tgz">valgrind.tgz</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zAWxo__deoq34Jrk=3Pq6dPXUD3Ppoxs+-kuLGfVK66aQ@mail.gmail.com">2026-01-01 06:45:14</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/187603/coverage.tgz">coverage.tgz</a>) at <a href="https://www.postgresql.org/message-id/CAAAe_zDU5G3T1CbpTzGsZvxyY6FXnPBjmaWuSoayO_GaDKfZnA@mail.gmail.com">2025-12-31 12:10:53</a> from Henson Choi &lt;assam258 at gmail.com&gt; (Patch: No)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/187219/v36-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v36-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20251223.222654.803045450976774160.ishii@postgresql.org">2025-12-23 13:26:54</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/185840/v35-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v35-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20251201.214218.2122261000526503186.ishii@postgresql.org">2025-12-01 12:42:18</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/185663/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20251127.101642.1466569288708851703.ishii@postgresql.org">2025-11-27 01:16:42</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/185028/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20251119.155102.1235308789353476536.ishii@postgresql.org">2025-11-19 06:51:02</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/184938/v35-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v35-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20251118.113320.572888636385647268.ishii@postgresql.org">2025-11-18 02:33:20</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/184871/v34-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v34-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20251117.155715.178271279022552982.ishii@postgresql.org">2025-11-17 06:57:15</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/182039/v33-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v33-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20250924.193523.694296225366690354.ishii@postgresql.org">2025-09-24 10:35:23</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/180230/v32-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v32-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20250816.174552.1094782787078410357.ishii@postgresql.org">2025-08-16 08:45:52</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/176375/v31-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v31-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20250506.095351.1825428116352052974.ishii@postgresql.org">2025-05-06 00:53:51</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/176067/v30-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v30-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20250423.085533.2100770238433359673.ishii@postgresql.org">2025-04-22 23:55:33</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/173996/v29-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v29-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20250313.215129.1972424540409491296.ishii@postgresql.org">2025-03-13 12:51:29</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/170381/v28-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v28-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20250111.144611.694591446331617280.ishii@postgresql.org">2025-01-11 05:46:11</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/169714/v27-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v27-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20241231.085707.2149067544950521144.ishii@postgresql.org">2024-12-30 23:57:07</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/169701/v26-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v26-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20241230.223718.1231120135312685954.ishii@postgresql.org">2024-12-30 13:37:18</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/169458/v25-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v25-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20241221.182004.1265153215157687942.ishii@postgresql.org">2024-12-21 09:20:04</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/169259/v24-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v24-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20241219.151950.488757175470671324.ishii@postgresql.org">2024-12-19 06:19:50</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/166663/v23-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v23-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20241025.130453.998867488192382556.ishii@postgresql.org">2024-10-25 04:04:53</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/165634/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20240928.194359.1327378331465099656.ishii@postgresql.org">2024-09-28 10:43:59</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/165633/rpr-large-partitions.diff.txt">rpr-large-partitions.diff.txt</a>) at <a href="https://www.postgresql.org/message-id/CAOYmi+ns3kHjC83ap_BCfJCL0wfO5BJ_sEByOEpgNOrsPhqQTg@mail.gmail.com">2024-09-27 22:27:07</a> from Jacob Champion &lt;jacob.champion at enterprisedb.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/165360/v22-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v22-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20240919.135947.296030969313721973.ishii@postgresql.org">2024-09-19 04:59:47</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/164346/v21-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v21-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20240826.133947.1024518999214322700.ishii@postgresql.org">2024-08-26 04:39:47</a> from Tatsuo Ishii &lt;ishii at postgresql.org&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/160502/v20-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v20-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20240524.113919.173511174304034017.t-ishii@sranhm.sra.co.jp">2024-05-24 02:39:19</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/160230/v19-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v19-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20240515.090203.2255390780622503596.t-ishii@sranhm.sra.co.jp">2024-05-15 00:02:03</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/160138/v18-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v18-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20240511.162307.2246647987352188848.t-ishii@sranhm.sra.co.jp">2024-05-11 07:23:07</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/159855/v17-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v17-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20240428.202826.1727902698809335438.t-ishii@sranhm.sra.co.jp">2024-04-28 11:28:26</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/159810/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20240426.150932.865564699251799269.t-ishii@sranhm.sra.co.jp">2024-04-26 06:09:32</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/159436/v16-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v16-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20240412.160908.417598855372974442.t-ishii@sranhm.sra.co.jp">2024-04-12 07:09:08</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/158455/v15-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v15-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20240328.195925.553051841886893800.t-ishii@sranhm.sra.co.jp">2024-03-28 10:59:25</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/156512/v14-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v14-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20240229.091954.1375627435447084540.t-ishii@sranhm.sra.co.jp">2024-02-29 00:19:54</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/154638/v13-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v13-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20240122.192618.1615493379143042775.t-ishii@sranhm.sra.co.jp">2024-01-22 10:26:18</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/154591/rewriter-patch.txt">rewriter-patch.txt</a>) at <a href="https://www.postgresql.org/message-id/20240122145149.3e8bde1f384b303533c990a3@sraoss.co.jp">2024-01-22 05:51:49</a> from NINGWEI CHEN &lt;chen at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/153032/unknown_filename">unknown_filename</a>) at <a href="https://www.postgresql.org/message-id/20231209.072258.1171973265340692754.t-ishii@sranhm.sra.co.jp">2023-12-08 22:22:58</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/152971/v12-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v12-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20231208.101613.1940702231121175044.t-ishii@sranhm.sra.co.jp">2023-12-08 01:16:13</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/151937/v11-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v11-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20231108.163705.1531753254147888242.t-ishii@sranhm.sra.co.jp">2023-11-08 07:37:05</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/151473/recursive-backtrack.diff.txt">recursive-backtrack.diff.txt</a>) at <a href="https://www.postgresql.org/message-id/CAGu=u8gcyAQAsDLp-01R21=M4bpAiGP9PZz0OyiMo5_bM30PMA@mail.gmail.com">2023-10-24 18:51:19</a> from Jacob Champion &lt;champion.p at gmail.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/151396/v10-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v10-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20231022.113920.289851862882439378.t-ishii@sranhm.sra.co.jp">2023-10-22 02:39:20</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/150979/v9-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v9-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20231004.150328.1839536731767076406.t-ishii@sranhm.sra.co.jp">2023-10-04 06:03:28</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/150611/v8-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v8-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20230925.142630.2110423514166104754.t-ishii@sranhm.sra.co.jp">2023-09-25 05:26:30</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/150567/regression.diffs">regression.diffs</a>) at <a href="https://www.postgresql.org/message-id/b7ae9117-3b94-05f4-4813-05ee9ea5cce2@xs4all.nl">2023-09-22 08:26:49</a> from Erik Rijkers &lt;er at xs4all.nl&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/150566/regression.diffs">regression.diffs</a>) at <a href="https://www.postgresql.org/message-id/71ebb753-f3ee-69cb-3490-15f710e36499@xs4all.nl">2023-09-22 08:12:38</a> from Erik Rijkers &lt;er at xs4all.nl&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/150549/v7-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v7-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20230922.141640.288673971790249857.t-ishii@sranhm.sra.co.jp">2023-09-22 05:16:40</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/150211/v6-fix.patch">v6-fix.patch</a>) at <a href="https://www.postgresql.org/message-id/20230912.174457.1842965393591953201.t-ishii@sranhm.sra.co.jp">2023-09-12 08:44:57</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/150203/v6-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v6-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20230912.151843.1810014897541305662.t-ishii@sranhm.sra.co.jp">2023-09-12 06:18:43</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/150125/test-last_value.diff.txt">test-last_value.diff.txt</a>) at <a href="https://www.postgresql.org/message-id/fcf6dcfa-5a61-00ea-4311-d3d003b790ed@timescale.com">2023-09-08 00:00:07</a> from Jacob Champion &lt;jchampion at timescale.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/149955/v5-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v5-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20230902.155235.1032214204265330340.t-ishii@sranhm.sra.co.jp">2023-09-02 06:52:35</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/149259/v4-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v4-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20230809.174112.1806434641666895071.t-ishii@sranhm.sra.co.jp">2023-08-09 08:41:12</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/148917/v3-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v3-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20230726.212134.193373300820157886.t-ishii@sranhm.sra.co.jp">2023-07-26 12:21:34</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/148806/tests.diff.txt">tests.diff.txt</a>) at <a href="https://www.postgresql.org/message-id/862cff51-eaf6-3fa1-07a5-9666c7e4e897@timescale.com">2023-07-21 23:14:12</a> from Jacob Champion &lt;jchampion at timescale.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/148782/tests.diff.txt">tests.diff.txt</a>) at <a href="https://www.postgresql.org/message-id/022a392f-2a9e-3df1-a509-a5bd51160fa5@timescale.com">2023-07-20 23:36:37</a> from Jacob Champion &lt;jchampion at timescale.com&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/147907/v2-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v2-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20230626.174507.2071661484706170221.t-ishii@sranhm.sra.co.jp">2023-06-26 08:45:07</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         
+        
+         
+         &nbsp;&nbsp;&nbsp;&nbsp;Attachment (<a href="https://www.postgresql.org/message-id/attachment/147874/v1-0001-Row-pattern-recognition-patch-for-raw-parser.patch">v1-0001-Row-pattern-recognition-patch-for-raw-parser.patch</a>) at <a href="https://www.postgresql.org/message-id/20230625.210509.1276733411677577841.t-ishii@sranhm.sra.co.jp">2023-06-25 12:05:09</a> from Tatsuo Ishii &lt;ishii at sraoss.co.jp&gt; (Patch: Yes)<br/>
+         </div>
+        
+        <div>
+         
+         
+        </div>
+       </dd>
+      
+     </dl>
+    </td>
+   </tr>
+   <tr>
+    <th>History</th>
+    <td>
+     <div style="max-height: 200px; overflow-y: scroll;">
+      <table class="table table-bordered table-striped">
+       <thead>
+        <tr>
+         <th>When</th>
+         <th>Who</th>
+         <th>What</th>
+        </tr>
+       </thead>
+       <tbody>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-12-04 13:41:00</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-12-02 19:28:51</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-12-01 00:00:11</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Moved from CF PG20-3 to CF PG20-4</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-10-22 07:57:45</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-10-22 07:51:08</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Moved from CF PG20-2 to CF PG20-3</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-09-16 17:10:42</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-09-12 03:13:22</td>
+          <td style="white-space: nowrap;">Jian He (stayreal)</td>
+          <td width="99%">Changed authors to Tatsuo Ishii (ishii), Jian He (stayreal), Henson Choi (assam258.gmail.com)</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-09-02 14:58:53</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-08-28 15:39:34</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-08-20 03:05:14</td>
+          <td style="white-space: nowrap;">Henson Choi (assam258.gmail.com)</td>
+          <td width="99%">Moved from CF PG20-1 to CF PG20-2</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-08-20 03:04:38</td>
+          <td style="white-space: nowrap;">Henson Choi (assam258.gmail.com)</td>
+          <td width="99%">Changed targetversion to 20</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-07-29 14:14:41</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-06-28 10:32:41</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-06-20 22:28:42</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-06-17 20:43:32</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-05-02 18:39:13</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-04-10 00:00:02</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Moved from CF PG19-Final to CF PG20-1</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-04-02 08:24:36</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-04-01 11:17:46</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-03-29 08:34:35</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-03-27 20:07:45</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-03-25 19:05:41</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-03-23 20:36:43</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-03-22 03:14:32</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-03-20 09:39:36</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-03-11 13:05:34</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-03-09 12:51:39</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-03-07 16:37:39</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-03-05 21:20:41</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-03-02 09:35:35</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-02-22 21:35:35</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-02-21 02:34:35</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-02-19 07:21:38</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-02-17 10:20:39</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-02-15 14:01:45</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-02-10 06:40:41</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-02-08 15:27:40</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-02-07 03:27:36</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-02-01 00:00:08</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Moved from CF PG19-4 to CF PG19-Final</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-01-16 08:43:53</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Changed authors to Tatsuo Ishii (ishii), Henson Choi (assam258.gmail.com)</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-01-16 05:01:43</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2026-01-16 00:01:33</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-12-26 02:59:27</td>
+          <td style="white-space: nowrap;">Henson Choi (assam258.gmail.com)</td>
+          <td width="99%">Added assam258.gmail.com as reviewer</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-12-23 23:20:34</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-12-15 03:33:27</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-12-01 21:09:38</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Moved from CF PG19-3 to CF PG19-4</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-11-17 07:15:37</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-10-05 05:05:29</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-10-02 07:44:28</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Moved from CF PG19-2 to CF PG19-3</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-08-16 08:58:28</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-08-16 08:49:40</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Moved from CF PG19-1 to CF PG19-2</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-08-06 22:02:26</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-04-10 06:15:38</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Closed in commitfest 2025-03 with status: Moved to next CF</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-04-10 06:14:20</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Changed targetversion to 19</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-03-13 13:02:48</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch does not need rebase anymore</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-03-12 02:52:51</td>
+          <td style="white-space: nowrap;">CFbot</td>
+          <td width="99%">Patch needs rebase</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2025-02-03 12:20:34</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Closed in commitfest 2025-01 with status: Moved to next CF</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2024-11-30 05:24:25</td>
+          <td style="white-space: nowrap;">Kirill Reshke (reshke)</td>
+          <td width="99%">Closed in commitfest 2024-11 with status: Moved to next CF</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2024-10-07 10:47:17</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Closed in commitfest 2024-09 with status: Moved to next CF</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2024-08-01 02:05:23</td>
+          <td style="white-space: nowrap;">Corey Huinker (coreyh)</td>
+          <td width="99%">Closed in commitfest 2024-07 with status: Moved to next CF</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2024-07-18 20:35:35</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Changed targetversion to 18</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2024-04-09 06:22:33</td>
+          <td style="white-space: nowrap;">Andrey Borodin (x4m)</td>
+          <td width="99%">Closed in commitfest 2024-03 with status: Moved to next CF</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2024-04-09 06:22:28</td>
+          <td style="white-space: nowrap;">Andrey Borodin (x4m)</td>
+          <td width="99%">Changed targetversion to None</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2024-02-07 07:02:48</td>
+          <td style="white-space: nowrap;">Ningwei Chen (chen-5033)</td>
+          <td width="99%">Added chen-5033 as reviewer</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2024-02-01 18:08:01</td>
+          <td style="white-space: nowrap;">vigneshwaran C (vignesh.postgres)</td>
+          <td width="99%">Closed in commitfest 2024-01 with status: Moved to next CF</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2023-12-04 10:17:16</td>
+          <td style="white-space: nowrap;">John Naylor (john.naylor)</td>
+          <td width="99%">Closed in commitfest 2023-11 with status: Moved to next CF</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2023-10-02 11:10:07</td>
+          <td style="white-space: nowrap;">Peter Eisentraut (petere)</td>
+          <td width="99%">Closed in commitfest 2023-09 with status: Moved to next CF</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2023-09-22 10:14:41</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">New status: Needs review</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2023-09-04 22:58:53</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">New status: Waiting on Author</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2023-07-26 12:30:14</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Changed reviewers to Vik Fearing (xocolatl), Jacob Champion (jchampion)</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2023-07-26 12:30:14</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Changed authors to Tatsuo Ishii (ishii)</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2023-07-26 12:30:14</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Changed targetversion to 17</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2023-07-26 12:28:19</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Attached mail thread 20230625.210509.1276733411677577841.t-ishii@sranhm.sra.co.jp</td>
+         </tr>
+        
+         <tr>
+          <td style="white-space: nowrap;">2023-07-26 12:28:19</td>
+          <td style="white-space: nowrap;">Tatsuo Ishii (ishii)</td>
+          <td width="99%">Created patch record</td>
+         </tr>
+        
+       </tbody>
+      </table>
+     </div>
+     
+    </td>
+   </tr>
+  </tbody>
+ </table>
+
+ <div class="dropup" >
+  <form method="post" style="margin-bottom:5px;"><input type="hidden" name="csrfmiddlewaretoken" value="Tkcc5lqIiDoTIh1NAfV069BH4WvDZsaIauTYgwX7V6WbJkIU9n956wcWKUi2EXnL">
+ 
+  
+  <a class="btn btn-secondary" href="/account/login/?next=/patch/4460/">Log in to edit</a>
+  <button type="button" class="btn btn-secondary" data-bs-toggle="modal" data-bs-target="#reviewModal">Review</button>
+ 
+
+</form>
+
+ </div>
+
+
+ <div class="modal fade" id="commitModal" role="dialog">
+  <div class="modal-dialog modal-lg">
+   <div class="modal-content">
+    <div class="modal-header">
+     <h4 class="modal-title">Flag as committed</h4>
+     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    </div>
+    <div class="modal-body">
+     <form>
+      <div class="mb-3">
+       <label for="committerSelect" class="form-label">Committer</label>
+       <select id="committerSelect" class="enable-selectize form-select">
+        <option value="" style="display:none;"></option>
+        
+         <option value="smagen">Alexander Korotkov</option>
+        
+         <option value="alvherre">Álvaro Herrera</option>
+        
+         <option value="amitkapila">Amit Kapila</option>
+        
+         <option value="amitlan">Amit Langote</option>
+        
+         <option value="andresfreund">Andres Freund</option>
+        
+         <option value="adunstan">Andrew Dunstan</option>
+        
+         <option value="bmomjian">Bruce Momjian</option>
+        
+         <option value="d_gustafsson">Daniel Gustafsson</option>
+        
+         <option value="davidrowley">David Rowley</option>
+        
+         <option value="deanr">Dean Rasheed</option>
+        
+         <option value="efujita">Etsuro Fujita</option>
+        
+         <option value="masaofujii">Fujii Masao</option>
+        
+         <option value="heikki">Heikki Linnakangas</option>
+        
+         <option value="jchampion">Jacob Champion</option>
+        
+         <option value="jdavis">Jeff Davis</option>
+        
+         <option value="jconway">Joe Conway</option>
+        
+         <option value="john.naylor">John Naylor</option>
+        
+         <option value="mha">Magnus Hagander</option>
+        
+         <option value="masahikosawada">Masahiko Sawada</option>
+        
+         <option value="melanieplageman">Melanie Plageman</option>
+        
+         <option value="michael-kun">Michael Paquier</option>
+        
+         <option value="bossartn">Nathan Bossart</option>
+        
+         <option value="nmisch">Noah Misch</option>
+        
+         <option value="petere">Peter Eisentraut</option>
+        
+         <option value="pgeoghegan">Peter Geoghegan</option>
+        
+         <option value="richardguo">Richard Guo</option>
+        
+         <option value="rhaas">Robert Haas</option>
+        
+         <option value="ishii">Tatsuo Ishii</option>
+        
+         <option value="macdice">Thomas Munro</option>
+        
+         <option value="tgl">Tom Lane</option>
+        
+         <option value="fuzzycz">Tomas Vondra</option>
+        
+       </select>
+      </div>
+     </form>
+    </div>
+    <div class="modal-footer">
+     <a href="#" class="btn btn-secondary" data-bs-dismiss="modal">Close</a>
+     <a href="#" class="btn btn-primary" id="doCommitButton">Flag as committed</a>
+     <form id="commitForm" method="post"><input type="hidden" name="csrfmiddlewaretoken" value="Tkcc5lqIiDoTIh1NAfV069BH4WvDZsaIauTYgwX7V6WbJkIU9n956wcWKUi2EXnL"></form>
+    </div>
+   </div>
+  </div>
+ </div>
+
+
+ <div class="modal fade" id="reviewModal" role="dialog">
+  <div class="modal-dialog">
+   <div class="modal-content">
+    <div class="modal-header">
+     <h4 class="modal-title">Review</h4>
+     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    </div>
+    <div class="modal-body">
+     <p>Reviews are posted by replying to the patch's thread on the mailinglist. If the thread isn't in your inbox:</p>
+     <ol>
+      <li>Open the latest message in the archives (or whichever message you want to reply to):
+       <ul>
+        
+         <li><a href="https://www.postgresql.org/message-id/20261205.075812.221383779267071111.ishii@postgresql.org">Row pattern recognition</a></li>
+        
+       </ul>
+      </li>
+      <li>Log in and click "Resend email" to get a copy in your inbox.</li>
+      <li>Reply all to that email with your review.</li>
+     </ol>
+     <p class="mb-0">Afterwards, use "Change Status" if needed.</p>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ 
+<div class="modal fade" id="attachModal" role="dialog">
+ <div class="modal-dialog modal-lg"><div class="modal-content">
+  <div class="modal-header">
+   <h3 class="modal-title">Attach thread</h3>
+   <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+  </div>
+  <div class="modal-body">
+   <form class="d-flex gap-2" style="margin-bottom: 15px;">
+    <input type="hidden" id="attachThreadAttachOnly" value="0">
+    <div class="input-group">
+     <input id="attachThreadSearchField" type="text" class="form-control" placeholder="Search subject or name">
+     <button id="attachThreadSearchButton" onclick="return findLatestThreads()" class="btn btn-secondary">Search</button>
+    </div>
+   </form>
+   <div class="mb-3">Pick one of the recent emails from pgsql-hackers, or search above for subject or name:</div>
+   <div id="attachThreadListWrap" class="mb-3">
+    <select id="attachThreadList" size="6" class="form-select" onchange="attachThreadChanged()">
+    </select>
+   </div>
+   <div class="mb-2">Or enter an <i>exact</i> message id:</div>
+   <input type="text" id="attachThreadMessageId" class="form-control" placeholder="Message id" onkeypress="attachThreadChanged()" onchange="attachThreadChanged()">
+  </div>
+  <div class="modal-footer">
+   <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+   <button type="button" id="doAttachThreadButton" class="btn btn-primary disabled">Attach thread</button>
+  </div>
+ </div></div>
+</div>
+
+
+ <div class="modal fade" id="annotateModal" role="dialog">
+  <div class="modal-dialog modal-lg"><div class="modal-content">
+   <div class="modal-header">
+    <h4 class="modal-title">Add annotation</h4>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+   </div>
+   <div id="annotateMessageBody" class="modal-body">
+    <form>
+     <div class="mb-3">
+      <label for="annotateMessageList" class="form-label">Pick one of the messages in this thread</label>
+      <div id="annotateListWrap">
+       <select id="annotateMessageList" class="form-select" onChange="annotateMsgPicked()">
+       </select>
+      </div>
+     </div>
+     <div class="mb-3">
+      <label for="annotateMsgId" class="form-label">Or copy/paste the message-id:</label>
+      <div id="annotateMsgidWrap">
+       <input id="annotateMsgId" type="text" class="form-control" onKeyUp="annotateChanged()">
+      </div>
+     </div>
+     <div class="mb-3">
+      <label for="annotateMessage" class="form-label">Enter a message for the annotation</label>
+      <div id="annotateTextWrap">
+       <input id="annotateMessage" type="text" class="form-control" onKeyUp="annotateChanged()">
+      </div>
+     </div>
+    </form>
+   </div>
+   <div class="modal-footer">
+    <a href="#" class="btn btn-secondary" data-bs-dismiss="modal">Close</a>
+    <a href="#" id="doAnnotateMessageButton" class="btn btn-primary disabled">Add annotation</a>
+   </div>
+  </div></div>
+ </div>
+
+   </div>
+   <script src="/media/commitfest/js/jquery.js"></script>
+   <script src="/media/commitfest/js/jquery-ui.js"></script>
+   <script src="/media/commitfest/js/bootstrap.js?v=5.3.7"></script>
+   <script src="/media/commitfest/js/selectize.min.js"></script>
+   <script src="/media/commitfest/js/commitfest.js?v=08b14c26-f702-48f1-8e17-2959677caaaf"></script>
+   
+ <script>
+  
+ </script>
+
+
+</html>

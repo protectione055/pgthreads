@@ -1,0 +1,2260 @@
+<!doctype html>
+<html lang="en">
+ <head>
+  <title>PostgreSQL: PostgreSQL Mailing Lists: pgsql-hackers since 2026-11-28 00:00</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <meta http-equiv="Content-Type" content="text/xhtml; charset=utf-8" />
+   
+  <meta name="theme-color" content="#336791"/>
+  <meta name="copyright" content="The PostgreSQL Global Development Group" />
+  <link href="/media-archives/css/fontawesome.css?3a12eda8" rel="stylesheet">
+  <link rel="stylesheet" href="/media-archives/css/bootstrap.min.css?3a12eda8">
+  <link rel="shortcut icon" href="/favicon.ico" />
+  
+  <link rel="stylesheet" type="text/css" href="/dyncss/base.css?3a12eda8">
+  <meta name="robots" content="noindex" />
+  </head>
+  <body>
+    <div class="container-fluid">
+      <div class="row justify-content-md-center">
+        <div class="col">
+          <!-- Header -->
+          <nav class="navbar navbar-expand-lg navbar-light bg-light">
+            <a class="navbar-brand p-0" href="/">
+              <img class="logo" src="/media-archives/img/about/press/elephant.png" alt="PostgreSQL Elephant Logo">
+            </a>
+            <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#pgNavbar" aria-controls="pgNavbar" aria-expanded="false" aria-label="Toggle navigation">
+              <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="pgNavbar">
+              <ul class="navbar-nav mr-auto">
+                <li class="nav-item p-2"><a href="/" title="Home">Home</a></li>
+                <li class="nav-item p-2"><a href="/about/" title="About">About</a></li>
+                <li class="nav-item p-2"><a href="/download/" title="Download">Download</a></li>
+                <li class="nav-item p-2"><a href="/docs/" title="Documentation">Documentation</a></li>
+                <li class="nav-item p-2"><a href="/community/" title="Community">Community</a></li>
+                <li class="nav-item p-2"><a href="/developer/" title="Developers">Developers</a></li>
+                <li class="nav-item p-2"><a href="/support/" title="Support">Support</a></li>
+                <li class="nav-item p-2"><a href="/about/donate/" title="Donate">Donate</a></li>
+                <li class="nav-item p-2"><a href="/account/" title="Your account">Your account</a></li>
+              </ul>
+             <form role="search" method="get" action="https://www.postgresql.org/search/">
+               <div class="input-group">
+                 <input id="q" name="q" type="text" size="20" maxlength="255" accesskey="s"  class="form-control" placeholder="Search for...">
+                 <span class="input-group-btn">
+                   <button class="btn btn-default" type="submit"><i class="fas fa-search"></i></button>
+                 </span>
+               </div><!-- /input-group -->
+             </form>
+            </div>
+          </nav>
+        </div>
+      </div>
+      
+    </div>
+    
+<div class="container-fluid margin archive">
+  <div class="row">
+    <div class="col-lg-2">
+      <div id="pgSideWrap">
+       <div id="pgSideNav">
+         <h2>Quick Links</h2>
+         <ul>
+            <li><a href="/community/">Community</a></li>
+            <li><a href="/community/contributors/">Contributors</a></li>
+            <li><a href="/list/">Mailing Lists</a></li>
+            <li><a href="/community/irc/">IRC</a></li>
+            
+            <li><a href="/community/user-groups/">Local User Groups</a></li>
+            <li><a href="/about/events/">Events</a></li>
+            <li class="last-child"><a href="/community/international/">International Sites</a></li>
+         </ul>
+       </div>
+      </div> <!-- pgSideWrap -->
+    </div>
+    <div class="col-lg-10">
+      <div id="pgContentWrap">
+        
+<h1>pgsql-hackers since 2026-11-28 00:00 <i class="far fa-envelope"></i></h1>
+<p>The PostgreSQL developers team lives here. Discussion of current development issues, problems and bugs, and proposed new features. If your question cannot be answered by people in the other lists, and it is likely that only a developer will know the answer, you may re-post your question in this list. You must try elsewhere first!</p>
+
+<h3>Search the Archives</h3>
+
+<form method="get" action="https://www.postgresql.org/search/">
+  <input type="hidden" name="m" value="1">
+   <input type="hidden" name="ln" value="pgsql-hackers"/>
+  <div class="row">
+    <div class="col-lg-6">
+      <div class="input-group">
+        <input type="text" name="q" value="" class="form-control" placeholder="Search the archives for ...">
+        <span class="input-group-btn">
+          <button class="btn btn-default" type="submit">
+            <i class="fas fa-search"></i>
+          </button>
+        </span>
+      </div><!-- /input-group -->
+      <div class="input-group">
+        <small class="form-text text-muted">(enter a message-id to go directly to that message)</small>
+      </div>
+      <div class="input-group">
+        <a href="https://www.postgresql.org/search/?m=1&amp;ln=pgsql-hackers">Advanced Search</a>
+      </div>
+    </div><!-- /.col-lg-6 -->
+  </div><!-- /.row -->
+</form>
+
+
+
+<h3>Browse Archives</h3>
+
+<a href="/list/pgsql-hackers/before/202611280000" rel="nofollow">Prev</a>
+
+|
+
+<a href="/list/pgsql-hackers/since/202612010000" rel="nofollow">Next</a>
+
+
+
+
+
+
+
+  
+    
+    <h2>Nov. 28, 2026</h2>
+    <table class="table table-striped table-sm thread-list">
+      <thead>
+        <tr>
+          <th scope="col" style="width: 70%;">Thread</th>
+          <th scope="col" style="width: 25%;">Author</th>
+          <th scope="col" style="width: 5%;">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awoiiF2I6p6oynj3%40paquier.xyz">Re: [PATCH] Fix typo &quot;Querys&quot; in a pquery.c comment</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>00:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALJT8EiUgJotXaNp3Y7CeeH4TFiJ2D3rfLLmc2P_R3LtAcSt6A%40mail.gmail.com">Faster deterministic LIKE matching with memchr/memcmp &#x1f4ce;</a>
+    </th>
+    <td>Josh Hurst</td>
+    <td>00:51</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALJT8Ej89oee83Q-t_x6M1t5QDDRX5U4BzgT0Q-UfHBw%3D7Cb1g%40mail.gmail.com">Re: Use local buffer for packed numerics &#x1f4ce;</a>
+    </th>
+    <td>Josh Hurst</td>
+    <td>01:08</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/199710.1795828562%40sss.pgh.pa.us">Re: [PATCH] btree_gist: overflow in gbt_numeric_penalty (sibling of 15b3dc140d9)</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>01:16</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/C2901C55-5E35-4007-B4D1-D67DE234C409%40gmail.com">Re: Skip Var resolution when checking expression type dependencies &#x1f4ce;</a>
+    </th>
+    <td>Chao Li</td>
+    <td>01:19</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/179579643534.3871747.3747591232390202469%40burd.me">Re: nbtree: opt-in leaf key prefix compression &#x1f4ce;</a>
+    </th>
+    <td>Greg Burd</td>
+    <td>01:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAFEh72CNz0qxQfCatatbuAUJBuoYFk0kxfL_5nccShcdgkWsyQ%40mail.gmail.com">GetNewOidWithIndex() can reuse a TOAST value ID while its chunks are
+ still in the heap &#x1f4ce;</a>
+    </th>
+    <td>Xnerv Wang</td>
+    <td>02:35</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/88BF6D4C-C569-4FEF-9B82-FA70F238EBA4%40yandex-team.ru">Re: Set 1s WaitLatch timeout if standby limit has expired in
+ ResolveRecoveryConflictWithBufferPin &#x1f4ce;</a>
+    </th>
+    <td>Andrey Borodin</td>
+    <td>05:26</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAARz7_hYt1STWZ45V_JM-Azu1mp7%3D9KHAVjMrS0_0jojGn%3D8QA%40mail.gmail.com">[PATCH] pg_plan_advice: NESTED_LOOP_MEMOIZE advice can fail &#x1f4ce;</a>
+    </th>
+    <td>Bjorn Pagen</td>
+    <td>06:26</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAARz7_is%3DQctJTmGD-%2BYMtE3etbNbSCiU5QYG4MgKaBdxyNyTA%40mail.gmail.com">Re: [PATCH] pg_plan_advice: NESTED_LOOP_MEMOIZE advice can fail</a>
+    </th>
+    <td>Bjorn Pagen</td>
+    <td>06:30</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/tencent_A72CE9A9CD1A15E033DB76688526CEBF3F09%40qq.com">Re: examine_variable ignored CollateExpr &#x1f4ce;</a>
+    </th>
+    <td>ZizhuanLiu X-MAN</td>
+    <td>06:42</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAA4eK1%2BhBCVN-uvJ0%2Bc2z4uB_UBiCkssXTRVxXj7ArVyQ5PkBg%40mail.gmail.com">Re: Why clearing the VM doesn&#x27;t require registering vm buffer in wal record &#x1f4ce;</a>
+    </th>
+    <td>Amit Kapila</td>
+    <td>06:49</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awp_KVu3jVDFUrfG%40paquier.xyz">Re: [PATCH] libpq: Add PQpassfileLookup()</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>07:13</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awqALCOS-Ex_iSGw%40paquier.xyz">Re: passwordcheck: Make the user name check case-insensitive</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>07:18</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAMT0RQTyWewL%2BqQQCGMd4v%2BGNLRa7HSx%3D2JjXOGE_-c1u1CN3A%40mail.gmail.com">Re: Storing Property Graphs like Views (as a serialized analyzed
+ parse tree)</a>
+    </th>
+    <td>Hannu Krosing</td>
+    <td>07:25</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/a7190c6b-ca20-4a87-adfa-f7c361276f4b%40planetscale.com">Re: pg_rewind reports &quot;no rewind required&quot; due to stale
+ minRecoveryPoint</a>
+    </th>
+    <td>Jan Nidzwetzki</td>
+    <td>08:15</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BFpmFc9rx5c-PeCoUMRZVUrK2_2KSYzux-aLcyt23m5%3DGmSsw%40mail.gmail.com">Re: Bypassing cursors in postgres_fdw to enable parallel plans &#x1f4ce;</a>
+    </th>
+    <td>Rafia Sabih</td>
+    <td>08:17</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAAprpiCy9oVVVkWnLQ464wkE3yuPP_zc5O2Kd8CCV37ShPpu%3Dw%40mail.gmail.com">Re: pg_rewind reports &quot;no rewind required&quot; due to stale minRecoveryPoint</a>
+    </th>
+    <td>Osama Abdul Qader</td>
+    <td>08:39</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BY2Bmd0VFvgbD0bVfKy0aeeLNGMKU98ekWsBS4BryDX%2BCd0YQ%40mail.gmail.com">Re: [PATCH] psql: Fix REPACK index completion after a column list</a>
+    </th>
+    <td>Ishjaap Singh</td>
+    <td>09:16</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/179585779991.2113905.14111271673614236343%40gmail.com">Re: Dropping a composite attribute causes data integrity violations</a>
+    </th>
+    <td>Manu</td>
+    <td>09:23</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFPN9_Lpd9f4MnMYXAHLam0pnbJiszFKVYXt8qee4GC2ww%40mail.gmail.com">pg_rewind accepts a standby target that ran with wal_log_hints = off &#x1f4ce;</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>11:07</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/9af1beed-060a-4e0e-8f18-03a26ecd435b%40gmail.com">Re: logical decoding: removing change_useless_for_repack()</a>
+    </th>
+    <td>Zhijie Hou</td>
+    <td>11:18</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPhu_vPMBjhrmVEFENdwYiDY7wavNypEjRpCwBJy%2BUU%3DQQ%40mail.gmail.com">Re: CYCLE over calculates windows functions</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>11:20</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFPDdNc3qaJk-D3sgiqqivgzMJyPZWv8p5wrMSuCC1LcWw%40mail.gmail.com">Re: pg_rewind reports &quot;no rewind required&quot; due to stale minRecoveryPoint &#x1f4ce;</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>12:00</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFOF7URxB_%3DjL9g%3Dg-MBOmWZGP3RfQuURGRB6ozWkmBumw%40mail.gmail.com">Re: pg_rewind WAL segments deletion pitfall &#x1f4ce;</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>12:13</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFMxXory1XDg7UrtnMNHJxAQNOqpRFhmtifxusO82oojYg%40mail.gmail.com">Re: Bug? pg_rewind produces unusable but starting database with
+ standby recovery &#x1f4ce;</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>12:44</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFOs9x2mA7pfziCQvWgCayyx7_8H05NzADAa2x-WBrQiqg%40mail.gmail.com">Open pg_rewind issues</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>13:20</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPiHdYEwA1dpRTW55E4KoyuDapkk0MvQUzg6Zu13eweEHQ%40mail.gmail.com">Re: Set 1s WaitLatch timeout if standby limit has expired in ResolveRecoveryConflictWithBufferPin &#x1f4ce;</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>13:22</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/300d646e-d21f-4b81-aa44-991998a85cd4%40gmail.com">Fix unrecognized scankey subtype error with SP-GiST exclusion
+ constraints &#x1f4ce;</a>
+    </th>
+    <td>Zhijie Hou</td>
+    <td>14:05</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/a3ed87e5-6d93-4694-ab57-76094b600938%40gmail.com">Re: Use local buffer for packed numerics &#x1f4ce;</a>
+    </th>
+    <td>Andrei Lepikhov</td>
+    <td>14:07</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CABPTF7WOhh4G_X4WGCRQunfQ8s1JxHR-EbmgEXLyTrqd79A1Vw%40mail.gmail.com">Re: Set 1s WaitLatch timeout if standby limit has expired in ResolveRecoveryConflictWithBufferPin &#x1f4ce;</a>
+    </th>
+    <td>Xuneng Zhou</td>
+    <td>14:15</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awrWlXTzTc5Gzn3M%40alvherre.pgsql">Re: logical decoding: removing change_useless_for_repack() &#x1f4ce;</a>
+    </th>
+    <td>Álvaro Herrera</td>
+    <td>15:21</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BY2BmdnOMx5N0WHD3tH5s28yS-1uZKt4b_Hk0RvuAF6FdMx3A%40mail.gmail.com">Re: [PATCH] Improve tab completion for CREATE DOMAIN without AS</a>
+    </th>
+    <td>Ishjaap Singh</td>
+    <td>15:37</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/fcf01ac3-808c-4f5b-97ab-3ad744510112%40gmail.com">Re: Use local buffer for packed numerics &#x1f4ce;</a>
+    </th>
+    <td>Andrei Lepikhov</td>
+    <td>15:39</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/b36bffaa-6a24-4fd0-b2fc-77aedc5ef8c9%40dunslane.net">update_deleted lookup assumes heap tuple slots &#x1f4ce;</a>
+    </th>
+    <td>Andrew Dunstan</td>
+    <td>16:32</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BYyo5RJ_EqRpgymgSPYjUtCF0JNUSM0D0Kns7xgjzcBeRfuew%40mail.gmail.com">Re: [PATCH 0/2] Parallelizing the archiver &#x1f4ce;</a>
+    </th>
+    <td>Stepan Neretin</td>
+    <td>17:33</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqQtfyWVtY7c%3DL6kqgLKJk3pX4uA9aTv3ybKoRPhBoVP-Q%40mail.gmail.com">Re: examine_variable ignored CollateExpr</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>17:37</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqQNo%2BzM%3D%3Dcs0Tdfi0wdZEuGJS22N2kubqSZQYTU-JhCCA%40mail.gmail.com">Re: Two fixes for parallel query cleanup: DSM detach order and a
+ stray statement timeout &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>17:51</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/a733e7fb-6457-4220-a34a-6b9c4dec431b%40gmail.com">Re: gist_trgm_ops &#x27;=&#x27; operator: planner picks it over btree, ~300x
+ slower</a>
+    </th>
+    <td>Pierre Forstmann</td>
+    <td>18:05</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BYyo5TG17%2BM0DCCpAD1fMnJC9izyrrMBh6zjCyuohEdOiFZOw%40mail.gmail.com">Re: [PATCH 0/2] Parallelizing the archiver &#x1f4ce;</a>
+    </th>
+    <td>Stepan Neretin</td>
+    <td>19:23</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BYyo5QXT-8A1ebgbdijGJcZVeo%3D9O7ioZ_w62xTrNNJj1XAHg%40mail.gmail.com">Restrict postgres_fdw/dblink passfile to user mappings &#x1f4ce;</a>
+    </th>
+    <td>Stepan Neretin</td>
+    <td>19:43</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BYyo5SQTHnsxKNgxVVQomkZc%2BrJ1ZokhtHN_EL%3DVix_z-NDsQ%40mail.gmail.com">Re: Restrict postgres_fdw/dblink passfile to user mappings &#x1f4ce;</a>
+    </th>
+    <td>Stepan Neretin</td>
+    <td>20:03</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALJT8Eg9R0cJa4XgDCW6RWwt8DbaS4RzZgikDknteqyeNTrM6Q%40mail.gmail.com">Re: Use local buffer for packed numerics</a>
+    </th>
+    <td>Josh Hurst</td>
+    <td>20:49</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BTgmoZ4uFWpMcXb15BYNOLZpB-3gGCVHJ3S6u3-_xGnmHhbFw%40mail.gmail.com">Re: Add read-only disconnect_requested GUC for graceful client disconnect</a>
+    </th>
+    <td>Robert Haas</td>
+    <td>23:48</td>
+  </tr>
+  
+
+  
+    
+        </tbody>
+      </table>
+    
+    <h2>Nov. 29, 2026</h2>
+    <table class="table table-striped table-sm thread-list">
+      <thead>
+        <tr>
+          <th scope="col" style="width: 70%;">Thread</th>
+          <th scope="col" style="width: 25%;">Author</th>
+          <th scope="col" style="width: 5%;">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAG7L5%2B5bct7GiZJdsscFpKY%2BHS9UJwDZBSZ2oprBJMX8wL4Yqg%40mail.gmail.com">Re: [PATCH] Improve tab completion after CREATE INDEX key list</a>
+    </th>
+    <td>Sho Ito</td>
+    <td>00:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CACJufxFvQQzeDrsJ9vPEYz-15POotHw21HMr%2BbR95drkhao69g%40mail.gmail.com">Re: Proposal: Include CHECK constraint expression in violation error DETAIL</a>
+    </th>
+    <td>jian he</td>
+    <td>01:10</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BTgmoYb05%3DcqP5%2BqNNuXa9aJR4%3DQ3ONgdXYgKue6z4zxHzSpQ%40mail.gmail.com">Re: RFC: Logging plan of the running query</a>
+    </th>
+    <td>Robert Haas</td>
+    <td>01:53</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHewXNkHWGMZ3LF6btNhic0kc%3DnpRA%3D_Ltq%2BGPLP3%3Du7uLGSQg%40mail.gmail.com">Re: Preserve presorted ORDER BY keys when reordering DISTINCT ON keys &#x1f4ce;</a>
+    </th>
+    <td>Tender Wang</td>
+    <td>01:56</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awugWYuaEgxxbPY_%40paquier.xyz">Re: Two fixes for parallel query cleanup: DSM detach order and a
+ stray statement timeout</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>03:47</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/179592992325.510294.16785143669833910636%40gmail.com">Reject columns of permanent relations that depend on temporary objects &#x1f4ce;</a>
+    </th>
+    <td>Manu</td>
+    <td>05:25</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/506b831c-b0be-4f1e-a6ea-1bb537a696ef%40gmail.com">Re: Use local buffer for packed numerics</a>
+    </th>
+    <td>Andrei Lepikhov</td>
+    <td>09:56</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/DN7N1L3HD7TB.1W6HQDMKRLLWM%40jeltef.nl">Re: Safer and simpler HTAB macros (foreach_hash and hash_make),
+ take two &#x1f4ce;</a>
+    </th>
+    <td>Jelte Fennema-Nio</td>
+    <td>10:55</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/fc0a0db6-c95c-42d8-8fc9-1c34e872182f%40gmail.com">Re: Preserve presorted ORDER BY keys when reordering DISTINCT ON keys &#x1f4ce;</a>
+    </th>
+    <td>Andrei Lepikhov</td>
+    <td>13:23</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZBWN6x7DY%2BuM0kNw3zNkmDpaJz_A5j%2B4NCRu_mAOrdRYw%40mail.gmail.com">Re: Fix empty and whitespace-only input handling in option_parse_int()</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>14:00</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CADzfLwUHjLaGF_SnKn8rg5qYDFL9DCuz%3DFQcNeQH%3DKfdrEVNkg%40mail.gmail.com">Re: Resetting snapshots during the first phase of [CREATE |RE]INDEX CONCURRENTLY</a>
+    </th>
+    <td>Mihail Nikalayeu</td>
+    <td>14:19</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/1ba8bb35-5988-4ca9-9620-438acfe712a2%40dunslane.net">Re: Add ASCII fast path to Unicode normalization functions</a>
+    </th>
+    <td>Andrew Dunstan</td>
+    <td>14:39</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/E0AE9A56-56AE-4E38-8B07-6FA30DF685C4%40outlook.com">[PATCH] Avoid copying tuples that a bounded sort will discard &#x1f4ce;</a>
+    </th>
+    <td>Chengpeng Yan</td>
+    <td>14:39</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CADzfLwXLhtMOKaQRShWuTNJ6z3V5nc1Bi70fy_V63CCqnjU2ig%40mail.gmail.com">Re: REPACK enhancements</a>
+    </th>
+    <td>Mihail Nikalayeu</td>
+    <td>16:28</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHM0NXizNE_7jWnfAR%2BjMcuJoB8Y4_30DdqF2PZCLXHwGXXYcg%40mail.gmail.com">Re: [PATCH] GROUP BY ALL: the regroupening &#x1f4ce;</a>
+    </th>
+    <td>David Christensen</td>
+    <td>17:13</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awxcpr-AEPTlG6RZ%40alvherre.pgsql">Re: Possible race condition in pg_basebackup</a>
+    </th>
+    <td>Álvaro Herrera</td>
+    <td>17:15</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPpHfdsXXe1c%3DiSxFfmRJ7%3DChSodfe59CrE%2BxMMYcW-LFDiWcQ%40mail.gmail.com">Re: Asynchronous MergeAppend</a>
+    </th>
+    <td>Alexander Korotkov</td>
+    <td>20:58</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAP0%3DPOUKfj2SySnZM1h3fCuN%3DxGvO5mg-w_ahGBsBycs4ekw%2BQ%40mail.gmail.com">[PATCH] psql: Add tab completion for \dO, \dc and \det &#x1f4ce;</a>
+    </th>
+    <td>Shubh Mehta</td>
+    <td>22:06</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/734729.1795992285%40sss.pgh.pa.us">Time to get rid of YY_READ_BUF_SIZE</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>22:44</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/DE53DD17-CEE3-435B-B362-6142485DED87%40justatheory.com">Re: ABI Compliance Checker GSoC Project</a>
+    </th>
+    <td>David E. Wheeler</td>
+    <td>23:01</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAMT0RQRPr1_iVKt--Gsh54MvSpqBJvNa_yBa8P4b5yAyLxaA_Q%40mail.gmail.com">Re: Storing Property Graphs like Views (as a serialized analyzed
+ parse tree)</a>
+    </th>
+    <td>Hannu Krosing</td>
+    <td>23:13</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/795262.1795994981%40sss.pgh.pa.us">Re: ABI Compliance Checker GSoC Project</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>23:29</td>
+  </tr>
+  
+
+  
+    
+        </tbody>
+      </table>
+    
+    <h2>Nov. 30, 2026</h2>
+    <table class="table table-striped table-sm thread-list">
+      <thead>
+        <tr>
+          <th scope="col" style="width: 70%;">Thread</th>
+          <th scope="col" style="width: 25%;">Author</th>
+          <th scope="col" style="width: 5%;">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAEEBa3UAKJ6mPNPbBD_q4YqnDuG9UufZ_aDCCmqOtNz6gKY9Xg%40mail.gmail.com">Re: [PATCH v1] Avoid deforming unused trailing columns in COPY TO</a>
+    </th>
+    <td>Tomás Senart</td>
+    <td>01:29</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/OS7PR01MB18317F1F6E84584E7ECEA1A9CF54E2%40OS7PR01MB18317.jpnprd01.prod.outlook.com">RE: logical decoding: removing change_useless_for_repack()</a>
+    </th>
+    <td>Hayato Kuroda (Fujitsu)</td>
+    <td>01:54</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAMbWs48wk%2Bf8EKmTV%2B5kUt9TUprO6uTBYXiTu%2BvpE8N3ffPggQ%40mail.gmail.com">Re: Simplify the uniqueness proof for self-join elimination &#x1f4ce;</a>
+    </th>
+    <td>Richard Guo</td>
+    <td>02:22</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHut%2BPscdGhYTtSRKsYJXV8vWW9V6aNmRiTzV29S3mavKZxZ6Q%40mail.gmail.com">Re: Include schema-qualified names in publication error messages
+ (generalised to all of LR). &#x1f4ce;</a>
+    </th>
+    <td>Peter Smith</td>
+    <td>03:31</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqRBHh6s7MOQrpPpEuYSPBEm3vdnfxXRPc_JtQ96V2e6uw%40mail.gmail.com">Re: Assertion failure in get_matching_part_pairs() with pruned partitions &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>03:45</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqQXHupBoQwRd4yc0BBrsbfz9cHSk%2BRhY2Zy0hs3t4VUHA%40mail.gmail.com">Re: [Patch] New pg_stat_tablespace view &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>03:59</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAExHW5u9tp1v7%3DDHYxGQY2cS-Cdnnug-bWqztrbUvodNJB_T_g%40mail.gmail.com">Re: Assertion failure in get_matching_part_pairs() with pruned partitions</a>
+    </th>
+    <td>Ashutosh Bapat</td>
+    <td>04:30</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAFPTHDZkvegyxt_P%3DtYqjKmUNHhRcGcgvQ-rE7oFr%3Dx2qCPtxQ%40mail.gmail.com">Re: Preserve conflict log table during upgrade</a>
+    </th>
+    <td>Ajin Cherian</td>
+    <td>04:51</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAA4eK1LM%2B0jJ7%3Dge%3DfvAW6qWk0smc5H%2BQ76KmfngbkUq2om9jg%40mail.gmail.com">Re: update_deleted lookup assumes heap tuple slots</a>
+    </th>
+    <td>Amit Kapila</td>
+    <td>05:04</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/OS7PR01MB18317D4778448CA0BE8AE2B2CF54E2%40OS7PR01MB18317.jpnprd01.prod.outlook.com">RE: Preserve conflict log table during upgrade</a>
+    </th>
+    <td>Hayato Kuroda (Fujitsu)</td>
+    <td>05:05</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqTSqCq9BdE5CQSg-gsCOSHJ7EkAvuMk95ajyCE%3DcK%2B-%3DA%40mail.gmail.com">Re: Assertion failure in get_matching_part_pairs() with pruned partitions</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>05:07</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAOzEurR4cQDGq4cnq0wQw7-Ezq0e_PAoxR4Yfx5COsnYNzkSYQ%40mail.gmail.com">Re: Speed up binary COPY TO by not allocating 1 kB per datum</a>
+    </th>
+    <td>Shinya Kato</td>
+    <td>05:21</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw0LVlr3P38Mzw2q%40paquier.xyz">Re: GetNewOidWithIndex() can reuse a TOAST value ID while its chunks
+ are still in the heap</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>05:36</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqS-Jns2A%3DMeWbFDGhitn%2BJuQwLRanuf-_nm2GS26wH0%2Bg%40mail.gmail.com">citext gives wrong results with a nondeterministic collation &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>05:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAOzEurQvmDBCKgw2b6Ex3iqGAb7mafnMr0UjAcboi63vSGsQUQ%40mail.gmail.com">Re: Logical replication row filter loses unchanged toasted columns &#x1f4ce;</a>
+    </th>
+    <td>Shinya Kato</td>
+    <td>06:01</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/7b438bf8.4c64.1a22b2d193f.Coremail.jiezhilove%40126.com">Re:Reject columns of permanent relations that depend on temporary
+ objects</a>
+    </th>
+    <td>Yilin Zhang</td>
+    <td>06:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CABPTF7WngsoNYpgZb8BWobegdi9NAEFJ9KmNvM5JCQwjKBZvBA%40mail.gmail.com">Re: Set 1s WaitLatch timeout if standby limit has expired in ResolveRecoveryConflictWithBufferPin</a>
+    </th>
+    <td>Xuneng Zhou</td>
+    <td>06:52</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAER375MeRfUd0bExpQ28z%2BhwSGLHy1LW%2BODfQ-tvkG0dQZYTyQ%40mail.gmail.com">Re: Continuous re-validation of session credentials &#x1f4ce;</a>
+    </th>
+    <td>Ajit Awekar</td>
+    <td>06:57</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAFEh72CUpr-cRacpuueeVETqOBxN1%2BWiDt1DV6o9GgLTSB_dgA%40mail.gmail.com">Re: GetNewOidWithIndex() can reuse a TOAST value ID while its chunks
+ are still in the heap &#x1f4ce;</a>
+    </th>
+    <td>xnervwang</td>
+    <td>07:14</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAKZiRmzEs%2BS60pW_gbjBjSrRYLKfKRf08dTcmN-7%2Bqh8aDFPsw%40mail.gmail.com">Small WAL replay perf improvements (smgropen()+reduce membarriers for
+ LSN waiters) &#x1f4ce;</a>
+    </th>
+    <td>Jakub Wartak</td>
+    <td>07:28</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAFj8pRDb0jH2Z_EZ-tr27tuQQHymzJ1Uwm%3D0iNN7FnsORvwtsg%40mail.gmail.com">extremely slow planner when DISTINCT clause holds more columns</a>
+    </th>
+    <td>Pavel Stehule</td>
+    <td>07:53</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CABPTF7XOVQuk5KNJfib1UCXsMDYLJbf%2BgdkOPB9CZnQ3mxxvsA%40mail.gmail.com">Re: Small WAL replay perf improvements (smgropen()+reduce membarriers
+ for LSN waiters)</a>
+    </th>
+    <td>Xuneng Zhou</td>
+    <td>08:04</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAKZiRmw0yKkkb%2BcOf4UryxJFnqdN68V3CSOrOqhB26iJFGpUbQ%40mail.gmail.com">Re: log XLogPrefetch stats at end of recovery</a>
+    </th>
+    <td>Jakub Wartak</td>
+    <td>08:24</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPgJy8n-T7AenvykkXY0%2BDozxhY3T%3D9jo9w40cJiB5rMTw%40mail.gmail.com">NOT-IN to ANTI-JOIN conversation changes query result &#x1f4ce;</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>08:50</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPi82XxDbrgA9EJnYxH7idcD4ca34jUED3wedf5UtkPziw%40mail.gmail.com">Re: NOT-IN to ANTI-JOIN conversation changes query result</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>08:57</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAKZiRmySfHgXmtEwr5emQicb-MSY0p8Oj%3D0VEcX1Jv4qt3Kyhg%40mail.gmail.com">Re: Small WAL replay perf improvements (smgropen()+reduce membarriers
+ for LSN waiters)</a>
+    </th>
+    <td>Jakub Wartak</td>
+    <td>09:16</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAA4eK1L%3DocuJvVa6OQv5Jq4J228yAAW5KiUg9aQaLAo0Fg7B2Q%40mail.gmail.com">Re: Preserve conflict log table during upgrade</a>
+    </th>
+    <td>Amit Kapila</td>
+    <td>09:52</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAEQBPGoDOjUPvEbGyHTTmQ5JduNv%3Djmy4ZwdApo6cZGNYudzFQ%40mail.gmail.com">Exported snapshot of CREATE_REPLICATION_SLOT can lose tuples to pruning &#x1f4ce;</a>
+    </th>
+    <td>Shlomi Noach</td>
+    <td>10:12</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/b65060a0-ad45-4320-88ab-ccf8c9dcc903%40dalibo.com">Re: Improve hash aggregate spilling by writing only the needed
+ columns &#x1f4ce;</a>
+    </th>
+    <td>Alain LESAGE</td>
+    <td>10:22</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHG-0kZjsrkB3oRXmMct7_nnWBipc0A%3De9%3DXpuv-%2Bu2Vxxprg%40mail.gmail.com">Re: [PATCH v1 0/7] Wait event timing and tracing instrumentation &#x1f4ce;</a>
+    </th>
+    <td>Dmitry Fomin</td>
+    <td>10:24</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALDaNm2V4xd5TD6pJ%2BbDnUsO%3DRY%2BPY-Psw%2BL2-EBha9k84NBYA%40mail.gmail.com">Re: Preserve conflict log table during upgrade &#x1f4ce;</a>
+    </th>
+    <td>vignesh C</td>
+    <td>10:37</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/5F8C199B-3E5A-4497-90B6-11D1C158D7BE%40localhost.localdomain">Why is the shared invalidation queue sized at 4096 messages?</a>
+    </th>
+    <td>Staroverov Ilja</td>
+    <td>11:31</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/e59962d8-0340-4834-b6f8-c60b1a191c1d%40icloud.com">Re: Improve hash aggregate spilling by writing only the needed
+ columns</a>
+    </th>
+    <td>Mario Karuza</td>
+    <td>11:57</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAF1DzPWzcwnHb21%2BrYb5gwuCD9D3S6Ejf17zevPEA_k17pu2xg%40mail.gmail.com">pg_dumpall prompts for the password twice when &quot;postgres&quot; connection fails &#x1f4ce;</a>
+    </th>
+    <td>Suraj Kharage</td>
+    <td>12:04</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BY2Bmc%2BsDfWUC%2Beh3q%2B_xV5kqY9E1SVs0MAFcO2DB8Ra9%2Bg8A%40mail.gmail.com">Re: [DEPARSE] Column alias lists of XMLTABLE and JSON_TABLE are not printed</a>
+    </th>
+    <td>Ishjaap Singh</td>
+    <td>13:05</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/e2de2848-950e-439b-861e-29fdaa6ede41%40eisentraut.org">Re: pg_rewind: Fix buffer size passed when building WAL file name</a>
+    </th>
+    <td>Peter Eisentraut</td>
+    <td>13:22</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAFj8pRCY2YBA59KZeTjzmJQfcHa75_--i8SJE5EaH3mSOc0FLQ%40mail.gmail.com">Re: extremely slow planner when DISTINCT clause holds more columns</a>
+    </th>
+    <td>Pavel Stehule</td>
+    <td>13:34</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/92b83e25-6ac9-4aac-9a04-6d51a205c69c%40dunslane.net">Re: ABI Compliance Checker GSoC Project</a>
+    </th>
+    <td>Andrew Dunstan</td>
+    <td>13:39</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CABPTF7UvtMD%3Dq_b4nDANuDfU0Rd_H%3D09CrYJi6yBSd-Dp6y9mw%40mail.gmail.com">Re: Small WAL replay perf improvements (smgropen()+reduce membarriers
+ for LSN waiters)</a>
+    </th>
+    <td>Xuneng Zhou</td>
+    <td>13:50</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/f9b97850-2f43-4a52-a7a6-8e9740d5843f%40gmail.com">Re: Fix race between copying and dropping a replication slot</a>
+    </th>
+    <td>Zhijie Hou</td>
+    <td>13:52</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/F4954DB7-FF04-4F75-87D6-E7BCB2764D8F%40justatheory.com">Re: ABI Compliance Checker GSoC Project</a>
+    </th>
+    <td>David E. Wheeler</td>
+    <td>13:54</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/fa058ff3-15fe-4104-971f-d636ba1791f5%40gmail.com">Re: Fix LogStandbySnapshot() race during logical decoding activation &#x1f4ce;</a>
+    </th>
+    <td>Zhijie Hou</td>
+    <td>13:57</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/DN8LSZTETPZK.QLJSK66PQPNT%40gmail.com">Performance improvements on rescan of Append/MergeAppend with
+ run-time partition pruning &#x1f4ce;</a>
+    </th>
+    <td>Matheus Alcantara</td>
+    <td>14:09</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAFj8pRAE0O%2BYXcSe3M1Sq5wYv%3Dk-tniAOebjPm-9DyjNZt%3DNdQ%40mail.gmail.com">Re: extremely slow planner when DISTINCT clause holds more columns &#x1f4ce;</a>
+    </th>
+    <td>Pavel Stehule</td>
+    <td>14:14</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2Bfm-RPSGCg2XcnMd61ZHF-vOK8XcH8MEo_HMCwvvy0F5Gj%2BCw%40mail.gmail.com">Re: Three more loops that let a function drop a not-yet-processed index/partition</a>
+    </th>
+    <td>Baji Shaik</td>
+    <td>14:32</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/46b27b3a-f974-453f-8862-db00bc4f4d81%40eisentraut.org">Re: extension_control_path: ignore empty elements and deduplicate
+ directories</a>
+    </th>
+    <td>Peter Eisentraut</td>
+    <td>15:05</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/E7C51160-183A-4FD1-821C-8FADD83E3074%40yesql.se">Re: passwordcheck: Make the user name check case-insensitive</a>
+    </th>
+    <td>Daniel Gustafsson</td>
+    <td>15:11</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/a6c5f563-654c-4c35-b4e9-f4bac8fe4799%40dunslane.net">Re: -Wformat-nonliteral</a>
+    </th>
+    <td>Andrew Dunstan</td>
+    <td>15:33</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/105259.1796055030%40chrudos">Re: Allow progress tracking of sub-commands &#x1f4ce;</a>
+    </th>
+    <td>Antonin Houska</td>
+    <td>16:10</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAAKRu_ZS7aP3HUHbd0MDaHYqZjXYRMqc8VFKiXk7W-ueHd%2BH-w%40mail.gmail.com">Re: Why clearing the VM doesn&#x27;t require registering vm buffer in wal record &#x1f4ce;</a>
+    </th>
+    <td>Melanie Plageman</td>
+    <td>16:14</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHWVJhH%2BOZ895Qs7RmAh077TrATHscYw%2BnfXSix-3p21wswFZg%40mail.gmail.com">Re: improvements / reworks for FDW insert batching &#x1f4ce;</a>
+    </th>
+    <td>Rui Zhao</td>
+    <td>16:24</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/6b0da55e.54e42a5c.2bfb27.fde9%40mx.google.com">Re: [PATCH] libpq: Add PQpassfileLookup() &#x1f4ce;</a>
+    </th>
+    <td>Diego</td>
+    <td>16:33</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw2sLViapLwJFzye%40alvherre.pgsql">Re: logical decoding: removing change_useless_for_repack()</a>
+    </th>
+    <td>&#x27;Álvaro Herrera&#x27;</td>
+    <td>17:12</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAD21AoBeB6WwSqm2ky7R6uyzDcEehToWmcQCTjwwaeWYKwGaJg%40mail.gmail.com">Re: Fix LogStandbySnapshot() race during logical decoding activation</a>
+    </th>
+    <td>Masahiko Sawada</td>
+    <td>17:39</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAAKRu_b3uCQ4%3D4OoL6q_fAyArQAJfuVmSHNRZQ9c6BhCXyty7Q%40mail.gmail.com">Re: CI failure: postgres_fdw_get_connections</a>
+    </th>
+    <td>Melanie Plageman</td>
+    <td>18:01</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw2839dzmJodXgOu%40nathan">Re: Safer and simpler HTAB macros (foreach_hash and hash_make), take
+ two</a>
+    </th>
+    <td>Nathan Bossart</td>
+    <td>18:13</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/nurcoatyssmykkbe2hqjxpv232mqe5al2dqu5cfiff66kko27r%40wowadgr464ik">Re: Speed up binary COPY TO by not allocating 1 kB per datum</a>
+    </th>
+    <td>Andres Freund</td>
+    <td>18:31</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAAKRu_an7%2BTQAkz4BZ9NZgVGGSsHWAN6r_j9mA0aC1maJSTMGw%40mail.gmail.com">Re: Why clearing the VM doesn&#x27;t require registering vm buffer in wal record &#x1f4ce;</a>
+    </th>
+    <td>Melanie Plageman</td>
+    <td>18:35</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/268c1223-7622-4a5c-9390-c93f8387c838%40gmx.at">Re: Stack-based tracking of per-node WAL/buffer usage</a>
+    </th>
+    <td>Bernd Reiß</td>
+    <td>18:42</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAD21AoBJcnJwNZWRmphUUr%2BJGrdfHmpzE2euhhSNBDyxxM8kHw%40mail.gmail.com">Re: Fix race between copying and dropping a replication slot</a>
+    </th>
+    <td>Masahiko Sawada</td>
+    <td>18:44</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN12%2BYKjn%2BLwWBuK-o1S9Q563ifaJvD0mgGuqv-eSebMk%2BwaWA%40mail.gmail.com">Re: pgstat: Flush some statistics within running transactions, take 2 &#x1f4ce;</a>
+    </th>
+    <td>Sami Imseih</td>
+    <td>19:15</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw3NMWRmMp-57vig%40nathan">Re: passwordcheck: Make the user name check case-insensitive</a>
+    </th>
+    <td>Nathan Bossart</td>
+    <td>19:23</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/115922.1796068135%40chrudos">Re: REPACK enhancements</a>
+    </th>
+    <td>Antonin Houska</td>
+    <td>19:48</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAP53PkxopeKdwQQbWZMMELYP3pJr6NCXMDW3_jfr4Sc0r_wT-A%40mail.gmail.com">Re: Stack-based tracking of per-node WAL/buffer usage</a>
+    </th>
+    <td>Lukas Fittl</td>
+    <td>20:03</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/DN8TRN0MHCI8.3LJW474HJBMOT%40gmail.com">Re: Adding a stored generated column without long-lived locks &#x1f4ce;</a>
+    </th>
+    <td>Alberto Piai</td>
+    <td>20:34</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/DN8VCPOBSN8R.16FO8VKK439X7%40jeltef.nl">Re: Safer and simpler HTAB macros (foreach_hash and hash_make),
+ take two &#x1f4ce;</a>
+    </th>
+    <td>Jelte Fennema-Nio</td>
+    <td>21:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/8e69d956-3f2b-4c07-a9b7-db28720efc5f%40data-bene.io">Re: Simplify the uniqueness proof for self-join elimination</a>
+    </th>
+    <td>Ayoub Kazar</td>
+    <td>21:47</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/3ed1ca68-7409-4170-8a99-32e1704ff4aa%40iki.fi">Re: Trying to break online checksums with LLMs &#x1f4ce;</a>
+    </th>
+    <td>Heikki Linnakangas</td>
+    <td>21:52</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAApHDvpN5e_VPyO20fJa4q9K57_tu%3D1E621J%2B8V-txSKdq%2BQww%40mail.gmail.com">Re: pg_upgrade&#x27;s get_rel_infos_query() query can sometimes be slow &#x1f4ce;</a>
+    </th>
+    <td>David Rowley</td>
+    <td>22:16</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAApHDvrL5g05qLhd%2BbaXnyBi2h5_Zscr8bDJz1t4pwA%2BW4o5NQ%40mail.gmail.com">Re: Should we skip foreign key checks in binary upgrade mode?</a>
+    </th>
+    <td>David Rowley</td>
+    <td>22:29</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFPZAumVLyGZKNmKvUQp1RBxGCPYPqrQ2bYMY-dp2LYZ9Q%40mail.gmail.com">Re: pgstat: Flush some statistics within running transactions, take 2</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>22:35</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN12%2BYLxAQGjFKL9V59EQ1Ko0FKNyDvrAuMRKF7BP3rKwShxkA%40mail.gmail.com">Re: Fix relation statistics around transactional TRUNCATE</a>
+    </th>
+    <td>Sami Imseih</td>
+    <td>22:42</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/1069a1ba-7022-419f-a384-63dc8366d945%40iki.fi">Re: Disable startup progress timeout during standby WAL replay</a>
+    </th>
+    <td>Heikki Linnakangas</td>
+    <td>22:46</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/179607920687.241315.10339053263011417737%40gmail.com">Re: Allow progress tracking of sub-commands</a>
+    </th>
+    <td>Manu</td>
+    <td>22:53</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN12%2BYJoU%2BQq2e63%3DoG0bXhYKkdB2ROCvRxEwyyKHdxE2RhSMQ%40mail.gmail.com">Re: pgstat: Flush some statistics within running transactions, take 2 &#x1f4ce;</a>
+    </th>
+    <td>Sami Imseih</td>
+    <td>22:59</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFNRsKNVFciatOJczYexSti-McZ5AGtOgomnWzaO2LQzGw%40mail.gmail.com">Re: [PATCH] GROUP BY ALL: the regroupening</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>23:00</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFPxOxTXB%2BN4j71HFxF59r1vPxdFuEbK1k_-Kn6QMYCt_g%40mail.gmail.com">Re: Safer and simpler HTAB macros (foreach_hash and hash_make), take two</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>23:31</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/649411796071133%40mail.360.yandex.ru">pg_dump restore fails for partitions of extension-owned tables &#x1f4ce;</a>
+    </th>
+    <td>Aleksandra Pervushina</td>
+    <td>23:44</td>
+  </tr>
+  
+
+  
+    
+        </tbody>
+      </table>
+    
+    <h2>Dec. 1, 2026</h2>
+    <table class="table table-striped table-sm thread-list">
+      <thead>
+        <tr>
+          <th scope="col" style="width: 70%;">Thread</th>
+          <th scope="col" style="width: 25%;">Author</th>
+          <th scope="col" style="width: 5%;">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/486a2aa1-e549-4d05-8624-710ce57fca5a%40iki.fi">Re: Interrupts vs signals &#x1f4ce;</a>
+    </th>
+    <td>Heikki Linnakangas</td>
+    <td>00:03</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/02b6838f82ac74cbdc2f865444d50a80899867f5.camel%40cybertec.at">Re: passwordcheck: Make the user name check case-insensitive</a>
+    </th>
+    <td>Laurenz Albe</td>
+    <td>00:09</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/615DE291-C199-452E-8FF5-ECAF5E836044%40gmail.com">Re: [PATCH v1] Avoid deforming unused trailing columns in COPY TO</a>
+    </th>
+    <td>Chao Li</td>
+    <td>00:19</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGjGUAKPjhhPUh6LBaRqUfWLr6FcMoX3_je24wcy8y6CB6J_fw%40mail.gmail.com">Re: Simplify the uniqueness proof for self-join elimination</a>
+    </th>
+    <td>wenhui qiu</td>
+    <td>00:41</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CABXr29Fk%2BJ8ODdxMCYmHsKeBqzGqpMBoFGrHT0QCPSV1ph1sfQ%40mail.gmail.com">Re: [PATCH v1 0/2] Preserve input sign across numeric parameter parsing</a>
+    </th>
+    <td>Haibo Yan</td>
+    <td>00:41</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/179608618290.482166.4214564363768781040%40gmail.com">Re: Reject columns of permanent relations that depend on temporary objects &#x1f4ce;</a>
+    </th>
+    <td>Manu</td>
+    <td>00:49</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqRDytfG%2B25gTZVKUi6v4HqaBjZufASwXWjyt26depBJag%40mail.gmail.com">Re: [PATCH] Planner support function for generate_subscripts()</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>01:01</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/D2372352-26AF-4FB9-99D4-47052C2DFC4A%40gmail.com">Re: REPACK (CONCURRENTLY) fails during parallel build of exclusion
+ constraint indexes</a>
+    </th>
+    <td>Chao Li</td>
+    <td>01:06</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqTjmvbX%3DW7WZQ0GZ2sxc1TTA6OWNMgh82RWmQ0-oY_Pdg%40mail.gmail.com">hashname() ignores nondeterministic collations &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>01:21</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqT0k7OcjbMWnt-0fJ8a5iEEVGRXgHQV-ju3j5DvPoGSXA%40mail.gmail.com">Re: Don&#x27;t use the deprecated and insecure PQcancel in our frontend
+ tools anymore</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>01:32</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CACJufxF%3DXpULRV2ps82uzKyGzLZ7tYxnCaQ2X3pB8xXbF%3DZ_3g%40mail.gmail.com">Re: Row pattern recognition</a>
+    </th>
+    <td>jian he</td>
+    <td>01:37</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqSddsK9gfjWopj%3Dfc76datkL6fqmH7RVVpS4YxyR1eraQ%40mail.gmail.com">Re: pg_upgrade&#x27;s get_rel_infos_query() query can sometimes be slow</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>01:53</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAApHDvqw4dX69gA7AS-UzL9BAX41nox8JZYWE3VrMACEwvnxcQ%40mail.gmail.com">Should we add timing output to pg_upgrade? &#x1f4ce;</a>
+    </th>
+    <td>David Rowley</td>
+    <td>01:56</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAMbWs49DnMPHwHiYknybNa--7%3DHQB01Ry-hHUfPvBunaJburDg%40mail.gmail.com">Re: NOT-IN to ANTI-JOIN conversation changes query result</a>
+    </th>
+    <td>Richard Guo</td>
+    <td>02:13</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/5e0281fe-ff48-459f-8ade-ce33809a6380%40gmail.com">Doc: Fix BrinOpcInfo members to match the code &#x1f4ce;</a>
+    </th>
+    <td>Ideriha, Takeshi</td>
+    <td>02:36</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPgRgMZWwyM4ph4sprT9JPgWrj5GUCaNP3NUQSxtxWtNnA%40mail.gmail.com">Re: Should we add timing output to pg_upgrade?</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>02:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BHiwqGKOK2%3D%2BskryowUwjXZ_mZ1oeq9oBjVtdg%2BsUvuLc7BXw%40mail.gmail.com">stale comment about locking in ExecInitModifyTable() &#x1f4ce;</a>
+    </th>
+    <td>Amit Langote</td>
+    <td>02:52</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/3D3E181A-0BD2-483A-B5CB-D4135BBC6DB6%40gmail.com">Re: extension_control_path: ignore empty elements and deduplicate
+ directories &#x1f4ce;</a>
+    </th>
+    <td>Chao Li</td>
+    <td>03:06</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CABPTF7UX5X4CDqEk5yhD80%3DomGHTPdQsRYqM7aBxESF_MHL9pg%40mail.gmail.com">Re: [PATCH v1 0/2] Preserve input sign across numeric parameter parsing</a>
+    </th>
+    <td>Xuneng Zhou</td>
+    <td>03:19</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/afc6425d-3f95-4aa0-ae65-e483c93b2436%40gmail.com">Unused code in brin_minmax_multi_consistent &#x1f4ce;</a>
+    </th>
+    <td>Ideriha, Takeshi</td>
+    <td>04:07</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAFiTN-vkMpzVWcaCURC6NxNEA0WWsXhPe50yjctdBoo21wJ-aA%40mail.gmail.com">Re: Preserve conflict log table during upgrade</a>
+    </th>
+    <td>Dilip Kumar</td>
+    <td>04:24</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAJpy0uATG_Uo9fo_jHnkb7D2Lv_11Xv6EE2tkw-6UN2X1sauPw%40mail.gmail.com">Re: Preserve conflict log table during upgrade</a>
+    </th>
+    <td>shveta malik</td>
+    <td>04:25</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAApHDvpt6pUhB2E%3D94QB4fH4PqrOY_i3XZ4sj8%2BXkJ4pVhoVdg%40mail.gmail.com">Re: pg_upgrade&#x27;s get_rel_infos_query() query can sometimes be slow &#x1f4ce;</a>
+    </th>
+    <td>David Rowley</td>
+    <td>04:27</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHGQGwH_PU4POBDjhseLW2aO9bS9e2CbNxZzjm_HZpgH6_1%3D1Q%40mail.gmail.com">Re: Doc: Fix BrinOpcInfo members to match the code</a>
+    </th>
+    <td>Fujii Masao</td>
+    <td>04:41</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPhMeoNNU--3uJV0MX7rYRbh4aPddX4KTKzWEOPN8QJ-FA%40mail.gmail.com">Re: NOT-IN to ANTI-JOIN conversation changes query result</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>04:44</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/TY7P286MB974944241EED18ED7BF57FD3F3944E2%40TY7P286MB974944.JPNP286.PROD.OUTLOOK.COM">Re: Proposal: Include CHECK constraint expression in violation error
+ DETAIL &#x1f4ce;</a>
+    </th>
+    <td>Koshino Taiki</td>
+    <td>04:59</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/TY7P286MB974944F6041700D274507CD533944E2%40TY7P286MB974944.JPNP286.PROD.OUTLOOK.COM">Re: [PATCH] Improve tab completion for CREATE DOMAIN without AS</a>
+    </th>
+    <td>Koshino Taiki</td>
+    <td>05:09</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPh-MmDbV5%3Db5eLDyke-VGUQ9spXYOroUOHKCjP-t4bMqA%40mail.gmail.com">Re: Doc: Fix BrinOpcInfo members to match the code</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>05:13</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/7B070B8B-6D04-497E-B76B-74CB2F854D36%40gmail.com">Re: stale comment about locking in ExecInitModifyTable()</a>
+    </th>
+    <td>Chao Li</td>
+    <td>05:17</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/1520130.1796102272%40sss.pgh.pa.us">Re: Should we skip foreign key checks in binary upgrade mode? &#x1f4ce;</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>05:17</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/TY7P286MB9749444EDE6D4538D1E2A681D8944E2%40TY7P286MB974944.JPNP286.PROD.OUTLOOK.COM">Re: [PATCH] Improve tab completion after CREATE INDEX key list &#x1f4ce;</a>
+    </th>
+    <td>Koshino Taiki</td>
+    <td>05:19</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/053bf3c2-68b4-47cf-99cc-02e21e36ca2e%40gmail.com">Re: [PATCH] pgcrypto: Fix sha-crypt rounds= values that do not fit in
+ int (BUG #19743)</a>
+    </th>
+    <td>Ideriha, Takeshi</td>
+    <td>05:23</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CANhcyEVOZ6YpFDFdb%3Df3Q407ubQRE5U4_uc_QjzC_ys3LpVcDA%40mail.gmail.com">Re: Preserve conflict log table during upgrade</a>
+    </th>
+    <td>Shlok Kyal</td>
+    <td>05:32</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/b2ef1d61-d94d-46ba-ac2a-291b18a15f0a%40gmail.com">Re: update_deleted lookup assumes heap tuple slots</a>
+    </th>
+    <td>Zhijie Hou</td>
+    <td>05:41</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHut%2BPta_R5LB0hkrS8%3DaHy-HaPRejkrPP565z2hNYuZt%3Dsuxg%40mail.gmail.com">Re: [PATCH] Report changes discarded for relations not in the subscription</a>
+    </th>
+    <td>Peter Smith</td>
+    <td>05:47</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAJpy0uCADgijxi_TJQOWB7KLipVRNieGcahdbhNY%3D1KQsYbDyA%40mail.gmail.com">Re: Preserve conflict log table during upgrade</a>
+    </th>
+    <td>shveta malik</td>
+    <td>05:49</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/13D1B5F9-C17A-4D6F-8CFF-A989C65D3DD2%40gmail.com">Re: Should we add timing output to pg_upgrade?</a>
+    </th>
+    <td>Chao Li</td>
+    <td>05:51</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAAAe_zD5Ti_C-8LEK6%3Dv3QDUu9YYWMmM%2By1CBk3pOyYEm%3DjZSw%40mail.gmail.com">Speed up tuplestore_seek() by starting from the nearest known position &#x1f4ce;</a>
+    </th>
+    <td>Henson Choi</td>
+    <td>06:05</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CANhcyEVfZE%3D0JfhZ%3DJqLNuzXSzyqpTz2q2v_yXuO9RLyNoisoQ%40mail.gmail.com">Re: Preserve conflict log table during upgrade</a>
+    </th>
+    <td>Shlok Kyal</td>
+    <td>06:21</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw5niJoHHDTbWcFL%40paquier.xyz">Re: GetNewOidWithIndex() can reuse a TOAST value ID while its chunks
+ are still in the heap</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>06:22</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/7b9b2461-36ee-4525-95c1-5373eec2d418%40gmail.com">Re: Doc: Fix BrinOpcInfo members to match the code &#x1f4ce;</a>
+    </th>
+    <td>Ideriha, Takeshi</td>
+    <td>06:34</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/35386aef.55f6.1a2305a1d3a.Coremail.gaoxueyu_hope%40163.com">pg_upgrade: backslash escaping in check_for_unicode_update() &#x1f4ce;</a>
+    </th>
+    <td>Xueyu Gao</td>
+    <td>06:45</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAA4eK1LD%2BkM6dyJ_0POnUOyJKehoJO5xZQV9W%2B%3DCfwdeFfDE_A%40mail.gmail.com">Re: Preserve conflict log table during upgrade &#x1f4ce;</a>
+    </th>
+    <td>Amit Kapila</td>
+    <td>06:54</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/53B9188E-3328-47D4-8B96-D1EC35E99DA0%40gmail.com">pg_upgrade: fix use-after-close in cleanup_output_dirs() &#x1f4ce;</a>
+    </th>
+    <td>Chao Li</td>
+    <td>07:08</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CABdArM4yqXR0CmTDp0HVOdcTsWhORsqGCErVnCL7m%2BBV-fft2g%40mail.gmail.com">Re: Add a hook for handling logical decoding messages on subscribers.</a>
+    </th>
+    <td>Nisha Moond</td>
+    <td>07:12</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAFPTHDYvesxg9LVkg4Nq8k718_pne7dRMJpSdzy_nAFF69Q6qg%40mail.gmail.com">Re: Wrong relation in apply worker &quot;not updatable&quot; errors PostgreSQL
+ Hackers &lt;pgsql-hackers@lists.postgresql.org&gt;for partitions; relcache leak in check_and_init_gencol() &#x1f4ce;</a>
+    </th>
+    <td>Ajin Cherian</td>
+    <td>07:15</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw51CE88HfKLyL08%40paquier.xyz">Re: pgstat: Flush some statistics within running transactions, take 2</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>07:19</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw52trWZBLO5kexW%40paquier.xyz">Re: Reapply graceful socket shutdown on Windows (revert 29992a6a509)</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>07:26</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAAAe_zBR8UWL93aEGX1wyjSMXAFqoQuEwa7YSCrAX1KrN_eErQ%40mail.gmail.com">Re: Row pattern recognition &#x1f4ce;</a>
+    </th>
+    <td>Henson Choi</td>
+    <td>07:45</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAAAe_zDGphQBp1znn-0hQYYLEp4iuFxXc6LuDOcVSj-Ps_WZYQ%40mail.gmail.com">Re: Row pattern recognition</a>
+    </th>
+    <td>Henson Choi</td>
+    <td>08:06</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/586f4833-fb0c-4e99-ae01-64667a0da94c%40gmail.com">Re: Preserve conflict log table during upgrade</a>
+    </th>
+    <td>Zhijie Hou</td>
+    <td>08:12</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFPnsrGrO7ED1mAOieNLjCrW8KidMhtAuHg%3DvU6Ax1E%3DWw%40mail.gmail.com">Re: Reapply graceful socket shutdown on Windows (revert 29992a6a509)</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>08:16</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAA4eK1%2BFeA7xcfcmSpdRs3%3DT%3D-3FZk9jfL9yJRr_e1co248h4A%40mail.gmail.com">Re: Preserve conflict log table during upgrade</a>
+    </th>
+    <td>Amit Kapila</td>
+    <td>08:28</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAA36msqBNag1yT_6Sywxgnm%2B%3DBBn1KvrdKrrGPRFJQgvkBELnQ%40mail.gmail.com">Re: Per-table resync for logical replication subscriptions &#x1f4ce;</a>
+    </th>
+    <td>Cagri Biroglu</td>
+    <td>08:37</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BHEvJDr_H-zf7_xnFe%2B6d0U_iWSFVwC3%3DUMvZ1J%3D%2B_tU3%2BzLA%40mail.gmail.com">Re: pg_plan_advice: add NO_ scan and join method tags</a>
+    </th>
+    <td>Florin Irion</td>
+    <td>08:41</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/1b885669-20a1-4d62-91de-885427e1d029%40gmail.com">Re: Add a hook for handling logical decoding messages on subscribers.</a>
+    </th>
+    <td>Zhijie Hou</td>
+    <td>09:06</td>
+  </tr>
+  
+      </tbody>
+    </table>
+  
+
+
+
+<h3>Browse Archives</h3>
+
+<a href="/list/pgsql-hackers/before/202611280000" rel="nofollow">Prev</a>
+
+|
+
+<a href="/list/pgsql-hackers/since/202612010000" rel="nofollow">Next</a>
+
+
+
+
+
+
+      </div> <!-- pgContentWrap -->
+    </div>
+  </div>
+</div>
+
+    <!-- Footer -->
+    <footer id="footer">
+      <div class="container">
+        <div class="row">
+          <div class="col-md-12">
+            <ul>
+              <li><a href="https://twitter.com/postgresql"><img src="/media-archives/img/atpostgresql.png" alt="@postgresql"></a></li>
+              <li><a href="https://git.postgresql.org/gitweb/?p=postgresql.git"><img src="/media-archives/img/git.png" alt="Git"></a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <!-- Copyright -->
+      <div class="container">
+        <a href="/about/privacypolicy">Privacy Policy</a> |
+        <a href="/about/policies/coc/">Code of Conduct</a> |
+        <a href="/about/">About PostgreSQL</a> |
+        <a href="/about/contact/">Contact</a><br/>
+        <p>Copyright &copy; 1996-2026 The PostgreSQL Global Development Group</p>
+      </div>
+    </footer>
+    <script src="/media-archives/js/jquery-3.2.1.slim.min.js?3a12eda8"></script>
+    <script src="/media-archives/js/popper.min.js?3a12eda8"></script>
+    <script src="/media-archives/js/bootstrap.min.js?3a12eda8"></script>
+    <script src="/media-archives/js/main.js?3a12eda8"></script>
+  </body>
+</html>

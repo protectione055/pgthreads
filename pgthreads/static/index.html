@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>pgthreads</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header id="top">
+  <a class="brand" href="#/">pgthreads</a>
+  <span class="grow"></span>
+  <button id="refresh-pill" class="pill-btn" hidden>New activity, click to refresh</button>
+  <button id="me" class="link" title="The address you post to the list from"></button>
+</header>
+<div id="layout">
+  <aside id="side">
+    <div id="lists" class="lists" hidden></div>
+    <div id="sync" class="sync" hidden></div>
+    <div id="cf" class="sync cf" hidden></div>
+    <input id="q" type="search" placeholder="Search, or an archive link or bug number" autocomplete="off">
+    <label class="check"><input id="only-noreply" type="checkbox"> nobody replied</label>
+    <label class="check"><input id="only-patches" type="checkbox"> has a patch</label>
+    <label class="check"><input id="only-mine" type="checkbox"> I wrote in it</label>
+    <label class="check" title="Mail from others that came after you last opened the thread or wrote in it"><input id="only-new" type="checkbox"> has new mail<span id="new-count"></span></label>
+    <label class="check" title="The threads you took out of the list with Ignore or Mark committed"><input id="only-aside" type="checkbox"> set aside: ignored or committed<span id="aside-count"></span></label>
+    <div id="count" class="dim"></div>
+    <div id="topics"></div>
+  </aside>
+  <main id="main"></main>
+</div>
+<dialog id="dlg"></dialog>
+<script src="/static/app.js"></script>
+<script src="/static/sandbox.js"></script>
+</body>
+</html>

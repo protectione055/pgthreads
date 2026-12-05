@@ -1,0 +1,252 @@
+"""HTTP server: the web UI, a JSON API and an MCP endpoint at /mcp."""
+
+import json
+import mimetypes
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+from . import __version__, sandbox, tools
+from .store import StoreError
+from .patch import Error
+
+STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
+MAX_POST = 5 * 1024 * 1024
+LOCAL_HOSTS = {'127.0.0.1', 'localhost', '::1'}
+
+
+class HttpError(Exception):
+    def __init__(self, status, message):
+        Exception.__init__(self, message)
+        self.status = status
+
+
+def _hostname(host_header):
+    h = (host_header or '').strip().lower()
+    if h.startswith('['):
+        return h[1:h.find(']')] if ']' in h else h
+    return h.rsplit(':', 1)[0] if ':' in h else h
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = 'pgthreads/' + __version__
+    protocol_version = 'HTTP/1.1'
+
+    def log_message(self, fmt, *args):
+        if self.server.verbose:
+            BaseHTTPRequestHandler.log_message(self, fmt, *args)
+
+    # ---- plumbing
+
+    def _send(self, status, body, ctype):
+        self.send_response(status)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(body)
+
+    def _json(self, obj, status=200):
+        self._send(status, json.dumps(obj, ensure_ascii=False).encode('utf-8'),
+                   'application/json; charset=utf-8')
+
+    def _guard(self, write):
+        # The UI has no login, so only answer requests that were meant for
+        # this server (stops DNS rebinding) and refuse writes that another
+        # web page tries to send from the browser.
+        host = self.headers.get('Host', '')
+        if _hostname(host) not in self.server.allowed_hosts:
+            raise HttpError(403, 'unexpected Host header')
+        origin = self.headers.get('Origin')
+        if write and origin:
+            if urlsplit(origin).netloc.lower() != host.strip().lower():
+                raise HttpError(403, 'cross-origin request refused')
+
+    def _body(self):
+        ctype = self.headers.get('Content-Type', '')
+        if 'application/json' not in ctype.lower():
+            raise HttpError(415, 'Content-Type must be application/json')
+        try:
+            length = int(self.headers.get('Content-Length', ''))
+        except ValueError:
+            raise HttpError(411, 'Content-Length is required')
+        if length < 0 or length > MAX_POST:
+            raise HttpError(413, 'request body is too large')
+        try:
+            return json.loads(self.rfile.read(length).decode('utf-8'))
+        except ValueError:
+            raise HttpError(400, 'request body is not valid JSON')
+
+    def _run(self, fn, write=False):
+        try:
+            self._guard(write)
+            fn()
+        except HttpError as e:
+            self._json({'error': str(e)}, e.status)
+        except (Error, StoreError) as e:
+            self._json({'error': str(e)}, e.status)
+        except KeyError as e:
+            self._json({'error': 'missing field: %s' % e}, 400)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as e:
+            self._json({'error': 'internal error: %r' % (e,)}, 500)
+
+    # ---- GET
+
+    def do_GET(self):
+        self._run(self._get)
+
+    do_HEAD = do_GET
+
+    def _get(self):
+        url = urlsplit(self.path)
+        q = {k: v[0] for k, v in parse_qs(url.query).items()}
+        app = self.server.app
+        p = url.path
+        if p == '/':
+            return self._static('index.html')
+        if p.startswith('/static/'):
+            return self._static(p[len('/static/'):])
+        if p == '/api/config':
+            return self._json({'lists': app.src.names,
+                               'archive': app.src.archive,
+                               'version': __version__, 'me': app.me()})
+        if p == '/api/rev':
+            return self._json({'rev': app.rev(), 'sync': app.src.status(),
+                               'cf': app.cf.status(),
+                               'version': __version__})
+        if p == '/api/topics':
+            return self._json(app.topics(q.get('q'), q.get('list'),
+                                         pending=True,
+                                         mine=q.get('mine') == '1'))
+        if p == '/api/topic':
+            return self._json(app.topic(q['name']))
+        if p == '/api/activity':
+            return self._json(app.activity(q['topic']))
+        if p == '/api/patchset':
+            return self._json(app.patchset(q['topic'], q.get('set')))
+        if p == '/api/compare':
+            return self._json(app.compare(q['topic'], q['a'], q['b']))
+        if p == '/api/email':
+            return self._json(app.email(q['topic'], q.get('set')))
+        if p == '/api/source':
+            return self._json(app.source_for(q['topic'], q.get('set'),
+                                             q['file'], q.get('patch')))
+        if p == '/api/source/file':
+            return self._json(app.source_file(q['path'], q.get('ref')))
+        if p == '/api/source/symbol':
+            return self._json(app.symbol(q['name']))
+        if p == '/api/source/callers':
+            return self._json(app.callers(q['name']))
+        if p.startswith('/api/sandbox'):
+            return self._json(sandbox.http_get(app, p, q))
+        if p == '/mcp':
+            raise HttpError(405, 'POST JSON-RPC messages to /mcp')
+        raise HttpError(404, 'not found')
+
+    def _static(self, name):
+        full = os.path.realpath(os.path.join(STATIC, name))
+        if not full.startswith(STATIC + os.sep) or not os.path.isfile(full):
+            raise HttpError(404, 'not found')
+        ctype = mimetypes.guess_type(full)[0] or 'application/octet-stream'
+        if ctype.startswith('text/') or ctype.endswith('javascript'):
+            ctype += '; charset=utf-8'
+        with open(full, 'rb') as f:
+            self._send(200, f.read(), ctype)
+
+    # ---- POST
+
+    def do_POST(self):
+        self._run(self._post, write=True)
+
+    def _post(self):
+        p = urlsplit(self.path).path
+        app = self.server.app
+        b = self._body()
+        if p == '/mcp':
+            return self._mcp(b)
+        if not isinstance(b, dict):
+            raise HttpError(400, 'request body must be a JSON object')
+        if p.startswith('/api/sandbox'):
+            return self._json(sandbox.http_post(app, p, b))
+        if p == '/api/threads':
+            return self._json(app.post_comment(
+                b['topic'], b.get('body'), b.get('author'), b.get('set'),
+                b.get('patch'), b.get('file'), b.get('side'), b.get('line')))
+        if p == '/api/threads/reply':
+            return self._json(app.reply(b['thread_id'], b.get('body'),
+                                        b.get('author')))
+        if p == '/api/threads/resolve':
+            return self._json(app.resolve(b['thread_id'],
+                                          b.get('resolved', True),
+                                          b.get('author')))
+        if p == '/api/reviews':
+            return self._json(app.post_review(
+                b['topic'], b.get('set'), b.get('author'),
+                b.get('summary') or '', b.get('comments')))
+        if p == '/api/patches':
+            return self._json(app.submit_patch(
+                b['topic'], b.get('filename'), b.get('patch'),
+                b.get('author'), b.get('note') or '', b.get('set')))
+        if p == '/api/sync':
+            if b.get('topic'):
+                app.src.refresh(b['topic'])
+                return self._json(app.src.status())
+            if b.get('days') is not None:
+                app.src.set_days(b['days'], b.get('list'))
+            app.src.request_sync(b.get('list'))
+            return self._json(app.src.status())
+        if p == '/api/open':
+            return self._json(app.open_ref(b.get('ref'), b.get('list'),
+                                           b.get('pin', True)))
+        if p == '/api/cf/lookup':
+            return self._json(app.cf_lookup(b['topic']))
+        if p == '/api/cf/sync':
+            return self._json(app.cf.request_sync(b.get('limit')))
+        if p == '/api/mark':
+            return self._json(app.set_mark(b['topic'], b.get('mark')))
+        if p == '/api/seen':
+            return self._json(app.set_seen(b['topic'], b.get('ts')))
+        if p == '/api/me':
+            return self._json(app.set_me(b.get('email')))
+        if p == '/api/email/draft':
+            return self._json(app.email_draft(
+                b['topic'], b.get('set'), b.get('comment_ids')))
+        if p == '/api/email/mark':
+            return self._json(app.email_mark(
+                b.get('draft_id'), b.get('comment_ids'),
+                b.get('sent', True)))
+        if p == '/api/email/discard':
+            return self._json(app.email_discard(b['draft_id']))
+        raise HttpError(404, 'not found')
+
+    def _mcp(self, msg):
+        app = self.server.app
+        if isinstance(msg, list):
+            out = [r for r in (tools.handle(app, m) for m in msg) if r]
+            out = out or None
+        else:
+            out = tools.handle(app, msg)
+        if out is None:
+            self.send_response(202)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
+        self._json(out)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, app, host='127.0.0.1', port=8765, verbose=False,
+                 allow_hosts=()):
+        ThreadingHTTPServer.__init__(self, (host, port), Handler)
+        self.app = app
+        self.verbose = verbose
+        self.allowed_hosts = set(LOCAL_HOSTS) | {h.lower() for h in allow_hosts}
+        if host not in ('', '0.0.0.0', '::'):
+            self.allowed_hosts.add(host.lower())

@@ -1,0 +1,7 @@
+.git
+.claude
+design
+tests
+worktrees
+**/__pycache__
+**/*.pyc

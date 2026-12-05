@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="pgthreads">
+  <!-- A: reply tree. Three mails, each one indented under the one it answers; the green dot is a patch. -->
+  <rect x="3" y="4.5" width="20" height="5.5" rx="2.75" fill="#6e7781"/>
+  <rect x="8" y="13.25" width="21" height="5.5" rx="2.75" fill="#6e7781"/>
+  <circle cx="13.75" cy="24.75" r="3.75" fill="#2da44e"/>
+  <rect x="19.5" y="22" width="9.5" height="5.5" rx="2.75" fill="#6e7781"/>
+</svg>

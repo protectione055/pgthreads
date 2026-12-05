@@ -1,0 +1,1581 @@
+'use strict';
+
+const $ = (s, r = document) => r.querySelector(s);
+const enc = encodeURIComponent;
+const COMMIT_MSG = '/COMMIT_MSG';
+const MAIL_SET = '@files';      // comments on a mail line, from earlier versions
+const BIG_DIFF = 3000;
+
+const S = {
+  cfg: null, topics: [], filter: '', topic: null, detail: null,
+  act: { threads: [] }, rev: -1, ps: new Map(), route: null, seq: 0,
+  openThreads: new Set(), sync: null, syncAll: {}, cf: null, list: null,
+  fresh: new Set(),     // mails that were new when the open thread was read
+  mine: [],             // the threads the user wrote in, on every list
+};
+// The third tab next to the lists: what concerns the user, wherever it is.
+const YOU = 'you';
+
+// ------------------------------------------------------------ helpers
+
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'checked' || k === 'value' || k === 'disabled' || k === 'selected' || k === 'hidden') e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  put(e, kids);
+  return e;
+}
+
+// Like Node.append, but takes nested arrays and skips null and false.
+function put(parent, ...kids) {
+  for (const k of kids.flat(Infinity)) {
+    if (k == null || k === false) continue;
+    parent.appendChild(k.nodeType ? k : document.createTextNode(String(k)));
+  }
+  return parent;
+}
+
+const ls = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
+};
+
+async function api(path, body) {
+  const opt = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({ error: r.statusText }));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+function toast(msg, bad) {
+  const t = h('div', { class: 'toast' + (bad ? ' bad' : '') }, msg);
+  // inside an open dialog, or the dialog's top layer would cover it
+  (document.querySelector('dialog[open]') || document.body).append(t);
+  setTimeout(() => t.remove(), bad ? 9000 : 3000);
+}
+
+async function run(fn) {
+  try { await fn(); } catch (e) { toast(String(e.message || e), true); }
+}
+
+function ago(ts) {
+  const s = Date.now() / 1000 - ts;
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+  if (s < 86400 * 30) return Math.floor(s / 86400) + 'd ago';
+  return new Date(ts * 1000).toISOString().slice(0, 10);
+}
+
+function me() { return (S.cfg && S.cfg.me) || { name: '', email: '' }; }
+
+// "3 hours ago", for the lines that say how fresh something is
+function agoLong(ts) {
+  const s = Date.now() / 1000 - ts;
+  const say = (n, unit) => n + ' ' + unit + (n === 1 ? '' : 's') + ' ago';
+  if (s < 90) return 'just now';
+  if (s < 3600) return say(Math.round(s / 60), 'minute');
+  if (s < 86400) return say(Math.round(s / 3600), 'hour');
+  return say(Math.round(s / 86400), 'day');
+}
+function mcpUrl() { return location.origin + '/mcp'; }
+
+async function copyText(text, note) {
+  try {
+    await navigator.clipboard.writeText(text);
+    note.textContent = ' Copied.';
+  } catch (e) {
+    note.textContent = ' Copy failed, select the text instead.';
+  }
+}
+
+// A small, safe Markdown renderer: everything is escaped first.
+function md(src) {
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const inline = s => {
+    const codes = [];
+    let o = esc(s).replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return '\u0001' + (codes.length - 1) + '\u0001'; });
+    o = o.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    o = o.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    o = o.replace(/(^|[\s(（:：,，;；])(https?:\/\/[^\s<)）,，;；]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+    return o.replace(/\u0001(\d+)\u0001/g, (_, i) => '<code>' + codes[+i] + '</code>');
+  };
+  const lines = String(src || '').replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  let i = 0;
+  const isBlock = l => /^(#{1,6} |```|\s*[-*] |\s*\d+[.)] |> |\|)/.test(l);
+  while (i < lines.length) {
+    const l = lines[i];
+    if (l.startsWith('```')) {
+      const buf = [];
+      i++;
+      while (i < lines.length && !lines[i].startsWith('```')) buf.push(lines[i++]);
+      i++;
+      out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>');
+    } else if (/^#{1,6} /.test(l)) {
+      const n = Math.min(l.match(/^#+/)[0].length + 1, 5);
+      out.push(`<h${n}>${inline(l.replace(/^#+ /, ''))}</h${n}>`);
+      i++;
+    } else if (/^\s*([-*]|\d+[.)]) /.test(l)) {
+      const ordered = /^\s*\d/.test(l);
+      const items = [];
+      while (i < lines.length && (/^\s*([-*]|\d+[.)]) /.test(lines[i]) || (/^\s+\S/.test(lines[i]) && items.length))) {
+        const m = lines[i].match(/^(\s*)([-*]|\d+[.)]) (.*)$/);
+        if (m) items.push({ pad: Math.floor(m[1].length / 2), text: m[3] });
+        else items[items.length - 1].text += '\n' + lines[i].trim();
+        i++;
+      }
+      const tag = ordered ? 'ol' : 'ul';
+      out.push(`<${tag}>` + items.map(it => `<li style="margin-left:${it.pad * 18}px">${inline(it.text).replace(/\n/g, '<br>')}</li>`).join('') + `</${tag}>`);
+    } else if (l.startsWith('> ')) {
+      const buf = [];
+      while (i < lines.length && lines[i].startsWith('>')) buf.push(lines[i++].replace(/^> ?/, ''));
+      out.push('<blockquote>' + buf.map(inline).join('<br>') + '</blockquote>');
+    } else if (l.startsWith('|')) {
+      const rows = [];
+      while (i < lines.length && lines[i].startsWith('|')) rows.push(lines[i++]);
+      const cells = r => r.replace(/^\||\|\s*$/g, '').split('|').map(c => c.trim());
+      const sep = rows.length > 1 && /^\|[\s:|-]+\|?\s*$/.test(rows[1]);
+      let t = '<table>';
+      rows.forEach((r, k) => {
+        if (sep && k === 1) return;
+        const tag = sep && k === 0 ? 'th' : 'td';
+        t += '<tr>' + cells(r).map(c => `<${tag}>${inline(c)}</${tag}>`).join('') + '</tr>';
+      });
+      out.push(t + '</table>');
+    } else if (l.trim() === '') {
+      i++;
+    } else {
+      const buf = [];
+      while (i < lines.length && lines[i].trim() !== '' && !(buf.length && isBlock(lines[i]))) buf.push(lines[i++]);
+      out.push('<p>' + buf.map(inline).join('<br>') + '</p>');
+    }
+  }
+  const d = h('div', { class: 'md' });
+  d.innerHTML = out.join('');
+  return d;
+}
+
+// ------------------------------------------------------------- routing
+
+function parseHash() {
+  const raw = location.hash.replace(/^#\/?/, '');
+  const cut = raw.indexOf('?');
+  const parts = (cut < 0 ? raw : raw.slice(0, cut)).split('/').map(decodeURIComponent);
+  return {
+    topic: parts[0] === 't' && parts[1] ? parts[1] : null,
+    tab: TABS[parts[2]] ? parts[2] : 'thread',
+    params: new URLSearchParams(cut < 0 ? '' : raw.slice(cut + 1)),
+  };
+}
+
+function href(topic, tab, params) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') q.set(k, v);
+  const qs = q.toString();
+  return '#/t/' + enc(topic) + '/' + (tab || 'thread') + (qs ? '?' + qs : '');
+}
+
+function go(topic, tab, params) {
+  const target = href(topic, tab, params);
+  if (location.hash === target) route();
+  else location.hash = target;
+}
+
+async function route() {
+  const r = parseHash();
+  S.route = r;
+  if (!r.topic) {
+    S.topic = null;
+    S.detail = null;
+    S.fresh = new Set();
+    renderSidebar();
+    renderHome();
+    return;
+  }
+  if (S.topic !== r.topic || !S.detail) {
+    if (S.topic !== r.topic) S.fresh = new Set();
+    S.topic = r.topic;
+    S.detail = null;
+    S.ps.clear();
+    renderSidebar();
+    $('#main').replaceChildren(h('div', { class: 'empty' }, 'Loading…'));
+    try {
+      const [d, a] = await Promise.all([
+        api('/api/topic?name=' + enc(r.topic)), api('/api/activity?topic=' + enc(r.topic))]);
+      if (S.topic !== r.topic) return;
+      S.detail = d;
+      S.act = a;
+      markSeen(d);
+    } catch (e) {
+      $('#main').replaceChildren(h('div', { class: 'error' }, String(e.message || e)));
+      return;
+    }
+  }
+  renderSidebar();
+  await renderTopic(false);
+  findCf(r.topic);
+}
+
+// The CommitFest entry of the thread just opened: one question to the
+// archive, asked once a day at most.  The page does not wait for it.
+function findCf(topic) {
+  const d = S.detail;
+  if (!d || d.cf_asked || (S.sync && S.sync.offline)) return;
+  d.cf_asked = true;
+  api('/api/cf/lookup', { topic }).then(async cf => {
+    if (S.topic !== topic || !S.detail) return;
+    const changed = JSON.stringify(cf) !== JSON.stringify(S.detail.cf);
+    S.detail.cf = cf;
+    if (!changed) return;
+    // an entry that is Committed also sets the thread aside: read it again
+    await syncActivity();
+    if (!hasDraft()) await renderTopic(true);
+  }).catch(() => { /* the entry is a nicety; the thread is already there */ });
+}
+
+// Opening a thread tells the server that its mail was seen, so the list stops
+// calling it new.  The mails themselves keep their "new" tag for as long as
+// the thread stays open.
+function markSeen(d) {
+  for (const m of d.messages) if (m.new) S.fresh.add(m.msgid);
+  if (!d.messages.length) return;
+  const last = Math.max(...d.messages.map(m => m.ts));
+  if (d.seen != null && d.seen >= last) return;
+  d.seen = last;
+  api('/api/seen', { topic: d.name, ts: last }).then(() => {
+    const rows = S.topics.concat(S.mine).filter(t => t.name === d.name && t.new);
+    for (const row of rows) row.new = 0;
+    if (rows.length) { renderLists(); renderSidebar(); }
+  }).catch(() => { /* a convenience: the thread is shown all the same */ });
+}
+
+async function loadTopics() {
+  try {
+    const mine = me().email ? api('/api/topics?mine=1') : Promise.resolve([]);
+    if (S.list === YOU) S.topics = S.mine = await mine;
+    else [S.topics, S.mine] = await Promise.all([api('/api/topics?list=' + enc(S.list)), mine]);
+  } catch (e) { toast(String(e.message || e), true); }
+  renderLists();
+}
+
+// Threads of the user that got mail since they last looked: the number on
+// the "you" tab and in the title of the browser tab.
+const alerts = () => S.mine.filter(t => !t.mark && t.new).length;
+
+async function syncActivity() {
+  if (!S.topic) return;
+  const topic = S.topic;
+  const [d, a] = await Promise.all([
+    api('/api/topic?name=' + enc(topic)), api('/api/activity?topic=' + enc(topic))]);
+  if (S.topic !== topic) return;
+  // Patch sets can change under us: new mail, or a patch an agent submitted.
+  if (!S.detail || JSON.stringify(S.detail.sets) !== JSON.stringify(d.sets)) S.ps.clear();
+  S.detail = d;
+  S.act = a;
+  S.rev = a.rev;
+  markSeen(d);
+  await loadTopics();
+  renderSidebar();
+}
+
+async function afterWrite() {
+  await syncActivity();
+  await renderTopic(true);
+}
+
+async function reloadTopic() {
+  S.detail = null;
+  S.ps.clear();
+  await loadTopics();
+  await route();
+}
+
+function hasDraft() {
+  for (const t of document.querySelectorAll('#main textarea')) if (t.value.trim()) return true;
+  return false;
+}
+
+const topicSig = () => JSON.stringify(S.topics.find(t => t.name === S.topic) || null);
+
+async function poll() {
+  if (document.hidden) return;
+  let r;
+  try { r = await api('/api/rev'); } catch (e) { return; }
+  // the server was upgraded under this page: its script no longer fits
+  if (r.version && S.cfg.version && r.version !== S.cfg.version) { location.reload(); return; }
+  takeStatus(r);
+  renderSync();
+  if (r.rev === S.rev) return;
+  // rev is "<comments>.<mail cache>".  While the list is syncing the second
+  // part moves all the time, so only redraw an open bug when its own row or
+  // its comments changed.
+  const commentsMoved = String(r.rev).split('.')[0] !== String(S.rev).split('.')[0];
+  const before = topicSig();
+  await loadTopics();
+  renderSidebar();
+  if (S.topic && S.detail) {
+    if (!commentsMoved && before === topicSig()) { S.rev = r.rev; return; }
+    // Do not redraw under someone who is typing; offer a refresh instead.
+    if (hasDraft()) { $('#refresh-pill').hidden = false; return; }
+    await afterWrite();
+  } else {
+    S.rev = r.rev;
+    if (!S.topic) renderHome();
+  }
+}
+
+// ---------------------------------------------------------------- sync
+
+// "you" spans the lists: it shows the one that is syncing or failed, else
+// the one that was synced longest ago.
+function syncOf(all) {
+  if (S.list !== YOU) return all[S.list];
+  const sts = Object.values(all), at = st => Math.max(st.synced_at || 0, st.checked_at || 0);
+  return sts.find(st => st.state === 'syncing') || sts.find(st => st.error) ||
+    sts.slice().sort((a, b) => at(a) - at(b))[0];
+}
+
+function takeStatus(r) {
+  S.syncAll = r.sync;
+  S.sync = syncOf(r.sync);
+  S.cf = r.cf;
+}
+
+function syncText() {
+  const st = S.sync;
+  if (!st) return null;
+  if (st.state === 'syncing') {
+    return { cls: '', text: st.phase === 'list' ? 'Reading the list index… ' + st.done + ' mails so far'
+      : st.phase === 'patches' ? 'Fetching patches… ' + st.done + ' of ' + st.total + ' threads'
+        : st.phase === 'threads' ? 'Reading threads… placed ' + st.done + ' of ' + st.total + ' new mails'
+        : st.phase === 'commitfest' ? 'The list is up to date. Checking CommitFest entries… ' + st.done + ' of ' + st.total
+          : 'Starting to sync…' };
+  }
+  // when the list was last read, also when that sync did not get to the end
+  const at = Math.max(st.synced_at || 0, st.checked_at || 0);
+  const when = at ? 'Synced ' + agoLong(at) : '';
+  const part = at && (st.synced_at || 0) < (st.checked_at || 0);
+  if (st.error) {
+    return { cls: 'bad', text: 'Sync failed: ' + st.error + '. ' + (st.threads
+      ? 'Showing the ' + st.threads + ' threads in the cache' + (at ? ', last synced ' + agoLong(at) + '.' : '.')
+      : 'Nothing is cached yet.') };
+  }
+  if (st.offline) return { cls: '', text: 'Offline: showing the cache only' + (at ? ', synced ' + agoLong(at) : '') + '.' };
+  if (at) return { cls: part ? 'part' : '', text: when + (part ? ', but not all threads were read. Click Sync to go on.' : '') };
+  return { cls: '', text: 'Not synced yet. Click Sync to read ' + st.list + '.' };
+}
+
+function renderSync() {
+  const box = $('#sync');
+  const t = syncText();
+  box.hidden = !t;
+  if (!t) return;
+  const busy = S.sync.state === 'syncing';
+  box.className = 'sync ' + t.cls;
+  box.title = S.sync.synced_at || S.sync.checked_at
+    ? 'Last synced ' + new Date(1000 * Math.max(S.sync.synced_at || 0, S.sync.checked_at || 0)).toLocaleString() : '';
+  box.replaceChildren(h('span', { class: 'grow' }, t.text),
+    S.sync.offline ? null : h('button', { disabled: busy, title: 'Read new mail on ' + (S.list === YOU ? 'all lists' : S.list) + ' from ' + S.cfg.archive + ' now', onclick: () => run(async () => {
+      for (const name of S.list === YOU ? S.cfg.lists : [S.list]) S.syncAll = await api('/api/sync', { list: name });
+      S.sync = syncOf(S.syncAll);
+      S.sync.state = 'syncing';
+      renderSync();
+    }) }, busy ? 'Syncing' : 'Sync'));
+  renderCf();
+  const home = $('#home-sync');
+  if (home) home.replaceWith(homeSync());
+}
+
+function homeSync() {
+  const t = syncText();
+  if (!t) return h('div', { id: 'home-sync' });
+  return h('div', { id: 'home-sync', class: t.cls === 'bad' ? 'error' : 'banner' }, t.text,
+    t.cls === 'bad' ? ' Check the network, then click Sync.' : null);
+}
+
+// The CommitFest index: which entry belongs to which thread.
+function renderCf() {
+  const box = $('#cf');
+  // pg.ddx.io is asked about each thread as it is opened; only the
+  // postgresql.org source needs an index built by hand
+  const st = S.cfg.archive === 'pg.ddx.io' ? null : S.cf;
+  box.hidden = !st;
+  if (!st) return;
+  const busy = st.state === 'syncing';
+  let text;
+  if (busy) text = st.total ? 'Reading CommitFest entries… ' + st.done + ' of ' + st.total : 'Reading the CommitFest…';
+  else if (st.error) text = 'CommitFest: ' + st.error;
+  else if (st.indexed < st.entries) text = 'CommitFest: ' + st.indexed + ' of ' + st.entries + ' entries read. Click Sync to go on.';
+  else if (st.synced_at) text = 'CommitFest: ' + st.entries + ' entries, synced ' + agoLong(st.synced_at);
+  else text = 'CommitFest entries are shown only when a mail links to one.';
+  box.className = 'sync cf' + (st.error ? ' bad' : '');
+  box.replaceChildren(h('span', { class: 'grow' }, text),
+    st.offline ? null : h('button', { disabled: busy,
+      title: 'Read the open CommitFest from commitfest.postgresql.org, to find the entry of every thread. ' +
+        'The first time reads one page per entry, about 650 pages and 12 minutes; after that only new entries.',
+      onclick: () => run(async () => { S.cf = await api('/api/cf/sync', {}); renderCf(); }) },
+    busy ? 'Syncing' : st.entries ? 'Sync' : 'Build index'));
+}
+
+// ------------------------------------------------------------- sidebar
+
+function renderMe() {
+  $('#me').textContent = me().email || 'Add your email';
+}
+
+// No account and no user name: only the address you post to the list from,
+// so that your own threads and mails can be told apart.  `after` runs once
+// it is saved.
+function meDialog(after) {
+  const email = h('input', { type: 'text', value: me().email, placeholder: 'you@example.org', style: 'width:100%', autocomplete: 'email' });
+  showDialog('Your email', [
+    h('label', { class: 'row field' }, 'The address you post to the list from', email,
+      h('span', { class: 'dim' }, 'With it pgthreads can show the threads you wrote in, and mark the comments it finds in ' +
+        'your own mails as sent. Several addresses: separate them with commas. ' +
+        'It is kept on this machine and sent nowhere.')),
+    me().name ? h('div', { class: 'row dim' }, 'On the list you are ', h('b', null, me().name), '.') : null,
+  ], [['Save', async () => {
+    S.cfg.me = await api('/api/me', { email: email.value });
+    renderMe();
+    await loadTopics();
+    renderSidebar();
+    if (S.topic && S.detail) await afterWrite();
+    if (after) { await after(); return true; }
+  }, true]]);
+  email.focus();
+}
+
+async function readNow(ref, row, list) {
+  if (row.classList.contains('busy')) return;
+  row.classList.add('busy');
+  try {
+    const out = await api('/api/open', { ref, list, pin: false });
+    await loadTopics();
+    go(out.topic);
+  } catch (e) {
+    toast(String(e.message || e), true);
+    row.classList.remove('busy');
+  }
+}
+
+function renderLists() {
+  const n = alerts();
+  $('#lists').replaceChildren(...S.cfg.lists.concat(YOU).map(name => h('button', {
+    class: name === S.list ? 'on' : '',
+    title: name !== YOU ? 'Show ' + name : 'The threads you wrote in, on every list' +
+      (n ? '. ' + n + (n === 1 ? ' has' : ' have') + ' mail you have not seen.' : ''),
+    onclick: () => run(async () => {
+      if (name === S.list) return;
+      S.list = name;
+      ls.set('pgthreads.list', name);
+      S.sync = syncOf(S.syncAll);
+      renderLists();
+      renderSync();
+      await loadTopics();
+      renderSidebar();
+      if (!S.topic) renderHome();
+    }),
+  }, name.replace(/^pgsql-/, ''), name === YOU && n ? h('span', { class: 'badge new' }, n) : null)));
+  $('#lists').hidden = false;
+  document.title = (n ? '(' + n + ') ' : '') + 'pgthreads';
+}
+
+function renderSidebar() {
+  const noReply = $('#only-noreply').checked, patches = $('#only-patches').checked, mine = $('#only-mine').checked;
+  const aside = $('#only-aside').checked, fresh = $('#only-new').checked;
+  const f = S.filter;
+  // threads set aside as ignored or committed leave the list; one box shows
+  // them, and only them
+  const nAside = S.topics.filter(t => t.mark).length;
+  $('#aside-count').textContent = nAside ? ' (' + nAside + ')' : '';
+  const nNew = S.topics.filter(t => !t.mark && t.new).length;
+  $('#new-count').textContent = nNew ? ' (' + nNew + ')' : '';
+  const rows = S.topics.filter(t => !!t.mark === aside &&
+    (!noReply || t.replies === 0) && (!patches || t.has_patches) && (!mine || t.mine) && (!fresh || t.new) &&
+    (!f || [t.name, t.title, t.subject, t.reporter || ''].join(' ').toLowerCase().includes(f)));
+  const shown = S.topics.filter(t => !!t.mark === aside).length;
+  if (S.list === YOU) rows.sort((a, b) => !!b.new - !!a.new || b.mtime - a.mtime);
+  const box = $('#topics');
+  box.replaceChildren(...rows.slice(0, 500).map(t => {
+    const subject = t.title ? t.subject.replace(/^BUG #\d+:\s*/, '') : t.subject;
+    // a thread the list index showed but that was not read yet: one click
+    // reads it now, ahead of the sync
+    const attrs = t.pending ? {
+      class: 'topic pending', href: '#', title: 'Seen on the list, not read yet. Click to read it now.',
+      onclick: e => { e.preventDefault(); readNow(t.ref, e.currentTarget, t.list); },
+    } : { class: 'topic' + (t.name === S.topic ? ' on' : '') + (t.new ? ' fresh' : ''), href: href(t.name) };
+    return h('a', attrs,
+      h('div', { class: 'n' }, t.title || subject,
+        t.pending ? h('span', { class: 'badge' }, 'not read yet') : null,
+        t.new ? h('span', { class: 'badge new', title: t.mine
+          ? 'Mail from others since you last wrote in this thread or opened it'
+          : 'Mail since you last opened this thread' }, t.new + ' new') : null,
+        t.mark ? h('span', { class: 'badge mark-' + t.mark,
+          title: t.mark_auto ? 'Its CommitFest entry is Committed' : 'You set it aside' }, t.mark) : null,
+        t.has_patches ? h('span', { class: 'badge patch', title: 'has a patch' }, 'patch') : null,
+        t.cf.length ? h('span', { class: 'badge cf', title: 'CommitFest entry #' + t.cf.join(', #') }, 'CF') : null,
+        t.mine && S.list !== YOU ? h('span', { class: 'badge mine', title: 'you wrote in this thread' }, 'you') : null,
+        t.open_threads ? h('span', { class: 'badge open', title: 'open comment threads' }, t.open_threads) : null),
+      t.title ? h('div', { class: 's' }, subject) : null,
+      h('div', { class: 'm' }, (S.list === YOU ? t.list.replace(/^pgsql-/, '') + ' · ' : '') + (t.reporter || t.last_author) +
+        (t.replies == null ? '' : ' · ' + (t.replies ? t.replies + (t.replies === 1 ? ' reply' : ' replies') : 'no replies')) +
+        ' · ' + ago(t.mtime)));
+  }));
+  $('#count').textContent = rows.length + ' of ' + shown + (aside ? ' threads set aside' : ' threads');
+  // A Message-ID or archive link in the search box can be fetched; on
+  // pgsql-bugs a bug number too.
+  const raw = $('#q').value.trim();
+  const bugsHere = S.list === 'pgsql-bugs' || (S.list === YOU && S.cfg.lists.includes('pgsql-bugs'));
+  const num = bugsHere ? raw.match(/^(?:bug\s*)?#?\s*(\d{3,7})$/i) : null;
+  const ref = num || raw.includes('/message-id/') || /^<?[^\s<>@]+@[^\s<>@]+>?$/.test(raw);
+  if (ref && !(num && S.topics.some(t => t.bug === +num[1]))) {
+    box.prepend(h('button', { class: 'open-ref', onclick: e => run(async () => {
+      e.target.disabled = true;
+      e.target.textContent = 'Fetching…';
+      try {
+        const out = await api('/api/open', { ref: raw, list: num ? 'pgsql-bugs' : S.list === YOU ? undefined : S.list });
+        $('#q').value = '';
+        S.filter = '';
+        await loadTopics();
+        go(out.topic);
+      } finally { e.target.disabled = false; renderSidebar(); }
+    }) }, num ? 'Open BUG #' + num[1] + ' from the archive' : 'Open this thread from the archive'));
+  }
+  if (!rows.length) {
+    put(box, h('div', { class: 'empty' }, !S.topics.length ? 'No threads yet.'
+      : aside && !nAside ? 'Nothing is set aside. Open a thread and use Ignore or Mark committed to take it out of the list.'
+      : (mine || S.list === YOU) && !me().email ? ['Add your email to see the threads you wrote in. ',
+        h('button', { class: 'link', onclick: () => meDialog() }, 'Add it')] : 'Nothing matches.'));
+  } else if (rows.length > 500) put(box, h('div', { class: 'dim' }, (rows.length - 500) + ' more, narrow the search.'));
+  if (S.list === YOU && rows.length) {
+    put(box, h('div', { class: 'older' }, 'These are the threads you wrote in, from what was read of each list.'));
+  } else if (S.sync && !S.sync.offline && !raw && S.list !== YOU) {
+    const busy = S.sync.state === 'syncing';
+    put(box, h('div', { class: 'older' }, 'These are the threads with mail in the last ' + S.sync.days + ' days. ',
+      h('button', { class: 'link', disabled: busy, onclick: () => run(async () => {
+        S.syncAll = await api('/api/sync', { list: S.list, days: S.sync.days + S.sync.step });
+        S.sync = S.syncAll[S.list];
+        S.sync.state = 'syncing';
+        renderSync();
+        renderSidebar();
+      }) }, 'Go ' + S.sync.step + ' days further back')));
+  }
+}
+
+// ---------------------------------------------------------------- home
+
+function renderHome() {
+  ++S.seq;
+  const live = S.topics.filter(t => !t.mark);
+  const noAnswer = live.filter(t => t.replies === 0).length;
+  $('#main').replaceChildren(h('div', { class: 'home' },
+    h('h1', { class: 'title' }, 'pgthreads'),
+    h('p', { class: 'subject' }, S.list === YOU ? (me().email
+      ? live.length + (live.length === 1 ? ' thread' : ' threads') + ' you wrote in, on all lists. ' +
+        (alerts() ? alerts() + (alerts() === 1 ? ' has' : ' have') + ' mail you have not seen: they are first in the list.' : 'Nothing new in them.')
+      : 'Add your email, top right, to see the threads you wrote in.')
+      : live.length + ' threads on ' + S.list + '. ' + noAnswer +
+      ' have no reply, ' + live.filter(t => t.has_patches).length + ' have a patch.' +
+      (live.some(t => t.pending) ? ' ' + live.filter(t => t.pending).length +
+        ' are not read yet: Sync reads them, or click one to read it now.' : '') +
+      (live.length < S.topics.length ? ' ' + (S.topics.length - live.length) + ' are set aside.' : '')),
+    homeSync(),
+    !S.topics.length && S.sync && S.sync.state === 'syncing' ? h('div', { class: 'empty' },
+      'The first sync is running. The list fills in within seconds; the threads themselves are read one every two seconds.') : null,
+    md('1. **Pick a thread** on the left: bug reports on `bugs`, patches and discussions on `hackers`. ' +
+       'For an older one, paste an archive link into the search box, or type a bug number.\n' +
+       '2. **Read the thread, review the patch.** Click the + next to a line of the patch to comment on it.\n' +
+       '3. **Generate email** turns the comments you pick into a reply for the list. You send it from your own mail ' +
+       'client: pgthreads never posts anything.'),
+    h('div', { class: 'section-title' }, 'Let an agent help'),
+    md('Connect any MCP client once:\n\n```\nclaude mcp add --transport http pgthreads ' + mcpUrl() + '\n```\n\n' +
+       'Then ask it, for example: `review the newest patch of bug 19780 in pgthreads`, or ' +
+       '`write a fix for bug 19780 and submit it to pgthreads`. What it writes shows up here by itself. ' +
+       'Its comments go into a mail only when you pick them.')));
+}
+
+// --------------------------------------------------------------- topic
+
+async function renderTopic(keepScroll) {
+  const d = S.detail, r = S.route;
+  if (!d) return;
+  const seq = ++S.seq;
+  const y = window.scrollY;
+  const tabs = [['thread', 'Thread', d.messages.length], ['patches', 'Patches', d.sets.length]];
+  const body = h('div');
+  const root = h('div', null,
+    h('div', { class: 'bar' },
+      h('div', { class: 'grow' },
+        h('h1', { class: 'title' }, d.title || d.subject),
+        d.title ? h('p', { class: 'subject' }, d.subject.replace(/^BUG #\d+:\s*/, '')) : null,
+        h('p', { class: 'statusline dim' }, (d.bug ? 'Reported by ' : 'Started by ') + d.reporter + ' · ' + d.lists.join(', ') + ' · ',
+          h('a', { href: d.url, target: '_blank', rel: 'noopener noreferrer' }, 'thread in the archive'),
+          d.fetched_at ? h('span', { title: new Date(d.fetched_at * 1000).toLocaleString() }, ' · read ' + agoLong(d.fetched_at)) : null),
+        d.cf.map(e => h('p', { class: 'statusline cfline' },
+          h('a', { href: e.url, target: '_blank', rel: 'noopener noreferrer' }, 'CommitFest #' + e.id + (e.name ? ' ' + e.name : '')),
+          e.status ? h('span', { class: 'tag ' + (/commit/i.test(e.status) ? 'ok' : /wait|reject|withdraw|return/i.test(e.status) ? 'warn' : '') }, e.status) : null,
+          e.cf ? h('span', { class: 'dim' }, e.cf) : null,
+          e.via === 'mail' && !e.name ? h('span', { class: 'dim' }, 'linked from a mail') : null,
+          e.via === 'title' ? h('span', { class: 'dim', title: 'The archive has not tied this entry to the thread yet; it has the same title' }, 'matched by title') : null))),
+      markButtons(d),
+      S.sync && S.sync.offline ? null : h('button', { title: 'Read this thread from ' + S.cfg.archive + ' again', onclick: e => run(async () => {
+        e.target.disabled = true;
+        try { await api('/api/sync', { topic: d.name }); } finally { e.target.disabled = false; }
+        await reloadTopic();
+        toast('Thread is up to date.');
+      }) }, 'Refresh thread')),
+    h('nav', { class: 'tabs' }, tabs.map(([id, label, n]) => h('a', {
+      class: id === r.tab ? 'on' : '', href: href(d.name, id),
+    }, label, n ? h('span', { class: 'badge' }, n) : null))),
+    body);
+  try {
+    await TABS[r.tab](body);
+  } catch (e) {
+    body.replaceChildren(h('div', { class: 'error' }, String(e.message || e)));
+  }
+  if (seq !== S.seq) return;
+  $('#refresh-pill').hidden = true;
+  $('#main').replaceChildren(root);
+  const tid = r.params.get('thread');
+  const mail = r.params.get('mail');
+  if (keepScroll) window.scrollTo(0, y);
+  else if (mail && document.getElementById('mail-' + mail)) document.getElementById('mail-' + mail).scrollIntoView({ block: 'start' });
+  else if (tid && $('#thread-' + CSS.escape(tid))) {
+    const el = $('#thread-' + CSS.escape(tid));
+    const file = el.closest('.file');
+    if (file) file.classList.remove('closed');
+    el.classList.remove('closed');
+    el.classList.add('flash');
+    el.scrollIntoView({ block: 'center' });
+    setTimeout(() => el.classList.remove('flash'), 2500);
+  } else window.scrollTo(0, 0);
+}
+
+// Take a thread out of the list, or put it back.  A note for yourself: the
+// mailing list hears nothing of it.
+function markButtons(d) {
+  const set = mark => run(async () => {
+    await api('/api/mark', { topic: d.name, mark });
+    d.mark = mark;
+    await loadTopics();
+    renderSidebar();
+    await renderTopic(true);
+    if (mark) toast('Set aside as ' + mark + '. Find it under "set aside" on the left.');
+  });
+  if (d.mark) {
+    return [h('span', { class: 'tag mark-' + d.mark,
+      title: d.mark_auto ? 'Its CommitFest entry is Committed, so it left your list by itself' : '' },
+    'set aside: ' + d.mark + (d.mark_auto ? ' in the CommitFest' : '')),
+      h('button', { title: 'Put this thread back into the list', onclick: () => set(null) }, 'Put back')];
+  }
+  return [
+    h('button', { title: 'Not for you: take this thread out of your list', onclick: () => set('ignored') }, 'Ignore'),
+    h('button', { title: 'The fix went in: take this thread out of your list', onclick: () => set('committed') }, 'Mark committed')];
+}
+
+// -------------------------------------------------------------- thread
+
+function linkify(text) {
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(/https?:\/\/[^\s<>"')\]]+/g)) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    out.push(h('a', { href: m[0], target: '_blank', rel: 'noopener noreferrer' }, m[0]));
+    last = m.index + m[0].length;
+  }
+  out.push(text.slice(last));
+  return out;
+}
+
+// Mail text as it was written, with runs of quoted lines folded away.
+function mailBody(text) {
+  const lines = text.split('\n');
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const quoted = /^\s*>/.test(lines[i]);
+    const part = [];
+    while (i < lines.length && /^\s*>/.test(lines[i]) === quoted) part.push(lines[i++]);
+    if (quoted) {
+      out.push(h('details', { class: 'quote' },
+        h('summary', null, part.length + (part.length === 1 ? ' quoted line' : ' quoted lines')),
+        h('pre', null, linkify(part.join('\n')))));
+    } else if (part.join('').trim()) {
+      out.push(h('pre', { class: 'mailtext' }, linkify(part.join('\n').replace(/^\n+|\n+$/g, ''))));
+    }
+  }
+  return out;
+}
+
+function tabThread(body) {
+  const d = S.detail, topic = d.name;
+  // comments on mail lines were possible in earlier versions; keep showing them
+  const onMail = S.act.threads.filter(t => t.set_id === MAIL_SET);
+  const loose = S.act.threads.filter(t => !t.set_id && !t.file);
+  const fresh = d.messages.filter(m => S.fresh.has(m.msgid));
+  if (fresh.length) put(body, h('div', { class: 'banner fresh' },
+    fresh.length + (fresh.length === 1 ? ' new mail' : ' new mails') + ' since you last looked or wrote. ',
+    h('a', { href: href(topic, 'thread', { mail: fresh[0].n }) }, 'Go to the first')));
+  for (const m of d.messages) {
+    const mine = onMail.filter(t => t.file === m.file);
+    put(body, h('div', { class: 'mail' + (m.mine ? ' mine' : '') + (S.fresh.has(m.msgid) ? ' fresh' : ''), id: 'mail-' + m.n },
+      h('div', { class: 'mail-head' },
+        h('span', { class: 'avatar' }, (m.name[0] || '?').toUpperCase()),
+        h('b', null, m.name),
+        m.mine ? h('span', { class: 'tag ok' }, 'you') : null,
+        S.fresh.has(m.msgid) ? h('span', { class: 'tag new' }, 'new') : null,
+        m.reply_to ? h('a', { class: 'dim replyto', href: href(topic, 'thread', { mail: m.reply_to }),
+          title: 'The mail this one answers' }, '↳ #' + m.reply_to + ' ' + S.detail.messages[m.reply_to - 1].name) : null,
+        m.n === 1 && S.detail.bug ? h('span', { class: 'tag' }, 'report') : null,
+        h('span', { class: 'dim', title: m.date + ' UTC' }, ago(m.ts)),
+        h('span', { class: 'grow' }),
+        h('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer', class: 'dim' }, '#' + m.n + ' in archive')),
+      m.attachments.length ? h('div', { class: 'mail-att' }, m.attachments.map(a => a.patch && m.set
+        ? h('a', { class: 'chip patch', href: href(topic, 'patches', { set: m.set }), title: 'Review this patch' }, a.name, ' · review')
+        : h('a', { class: 'chip', href: a.url, target: '_blank', rel: 'noopener noreferrer', title: 'Open in the archive' }, a.name, ' · ', a.size))) : null,
+      h('div', { class: 'mail-body' }, m.body.trim() ? mailBody(m.body) : h('span', { class: 'dim' }, '(no text)')),
+      mine.length ? h('div', { class: 'mail-notes' }, mine.map(t => threadBox(t, {
+        where: h('span', { class: 'snippet' }, t.line_text || ''),
+      }))) : null));
+  }
+  if (loose.length) put(body, h('div', { class: 'section-title' }, 'Earlier comments on this thread'), loose.map(t => threadBox(t)));
+  put(body, h('div', { class: 'dim', style: 'margin-top:14px' }, d.sets.length
+    ? ['To answer, review the patch on the ', h('a', { href: href(topic, 'patches') }, 'Patches'),
+      ' tab and use Generate email there.']
+    : 'Nobody has posted a patch in this thread yet.'));
+}
+
+// ------------------------------------------------------------ comments
+
+function commentForm({ placeholder, submit, onsubmit, oncancel }) {
+  const ta = h('textarea', { placeholder: placeholder || 'Leave a comment. Markdown works.' });
+  const err = h('span', { class: 'minus grow' });
+  const ok = h('button', { class: 'primary' }, submit || 'Comment');
+  const send = async () => {
+    if (!ta.value.trim()) { ta.focus(); return; }
+    ok.disabled = true;
+    try {
+      await onsubmit(ta.value);
+    } catch (e) {
+      err.textContent = String(e.message || e);
+      ok.disabled = false;
+    }
+  };
+  ok.addEventListener('click', send);
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); });
+  return h('div', { class: 'cform' }, ta,
+    h('div', { class: 'actions' }, err,
+      oncancel ? h('button', { onclick: oncancel }, 'Cancel') : null, ok));
+}
+
+function sentTag(c) {
+  if (c.sent_at != null) {
+    return c.sent_n
+      ? h('a', { class: 'tag ok', href: href(S.detail.name, 'thread', { mail: c.sent_n }), title: 'This comment is in your mail #' + c.sent_n }, 'sent in mail #' + c.sent_n)
+      : h('span', { class: 'tag ok', title: 'You marked it as sent' }, 'sent');
+  }
+  return c.draft_id ? h('span', { class: 'tag', title: 'In mail draft #' + c.draft_id + ', not seen on the list yet' }, 'in draft') : null;
+}
+
+function commentEl(c) {
+  const agent = c.author_kind === 'agent';
+  return h('div', { class: 'comment' },
+    h('div', { class: 'who' },
+      h('span', { class: 'avatar' + (agent ? ' agent' : '') }, agent ? 'AI' : (c.author[0] || '?').toUpperCase()),
+      h('b', null, c.author),
+      agent ? h('span', { class: 'tag agent' }, 'agent' + (c.model ? ' · ' + c.model : '')) : null,
+      sentTag(c),
+      h('span', { class: 'dim', title: new Date(c.created_at * 1000).toLocaleString() }, ago(c.created_at))),
+    md(c.body));
+}
+
+function threadBox(t, opts) {
+  opts = opts || {};
+  const closed = t.resolved && !S.openThreads.has(t.id);
+  const el = h('div', {
+    class: 'thread' + (t.resolved ? ' resolved' : '') + (closed ? ' closed' : ''), id: 'thread-' + t.id,
+  });
+  const first = t.comments[0];
+  const head = h('div', { class: 'thread-head' },
+    t.resolved ? h('span', { class: 'tag ok' }, 'resolved' + (t.resolved_by ? ' by ' + t.resolved_by : ''))
+      : h('span', { class: 'tag warn' }, 'open'),
+    opts.note ? h('span', { class: 'tag' }, opts.note) : null,
+    opts.where || null,
+    t.resolved && first ? h('span', { class: 'snippet' }, first.author + ': ' + first.body.slice(0, 100)) : null,
+    h('span', { class: 'grow' }), h('span', null, '#' + t.id));
+  if (t.resolved) {
+    head.style.cursor = 'pointer';
+    head.addEventListener('click', e => {
+      if (e.target.closest('a')) return;
+      el.classList.toggle('closed');
+      if (el.classList.contains('closed')) S.openThreads.delete(t.id); else S.openThreads.add(t.id);
+    });
+  }
+  const ta = h('textarea', { placeholder: 'Reply…' });
+  ta.addEventListener('input', () => ta.classList.toggle('has', !!ta.value));
+  const send = () => run(async () => {
+    if (!ta.value.trim()) { ta.focus(); return; }
+    await api('/api/threads/reply', { thread_id: t.id, body: ta.value });
+    ta.value = '';
+    await afterWrite();
+  });
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); });
+  const foot = h('div', { class: 'thread-foot' }, ta,
+    h('button', { onclick: send }, 'Reply'),
+    h('button', { title: t.resolved ? '' : 'Settled here. A resolved comment is not picked for a mail by default.', onclick: () => run(async () => {
+      await api('/api/threads/resolve', { thread_id: t.id, resolved: !t.resolved });
+      if (t.resolved) S.openThreads.add(t.id);
+      await afterWrite();
+    }) }, t.resolved ? 'Reopen' : 'Resolve'));
+  put(el, head, h('div', { class: 'thread-body' }, t.comments.map(commentEl), foot));
+  return el;
+}
+
+// Decide where each comment thread shows up in the files of a patch set.
+function placeThreads(blocks, setId) {
+  const out = { general: [], orphans: [] };
+  for (const b of blocks) b.placed = { rows: new Map(), filelevel: [], outdated: [], count: 0 };
+  for (const t of S.act.threads) {
+    if (t.set_id === MAIL_SET || !t.set_id) continue;
+    const same = t.set_id === setId;
+    if (!t.file) { if (same) out.general.push(t); continue; }
+    if (!same && t.resolved) continue;
+    let cands = blocks.filter(b => b.path === t.file && (!same || b.patch === t.patch));
+    if (!cands.length && same) cands = blocks.filter(b => b.path === t.file);
+    const from = same ? null : 'from ' + t.set_id;
+    if (!cands.length) { out.orphans.push(t); continue; }
+    if (t.line == null) { cands[0].placed.filelevel.push({ t, note: from }); cands[0].placed.count++; continue; }
+    const key = t.side + ':' + t.line;
+    let hit = cands.find(b => b.idx.get(key) === t.line_text), hitKey = key, moved = false;
+    if (!hit && (t.line_text || '').trim().length > 2) {
+      let best = Infinity;
+      for (const b of cands) {
+        for (const [k, text] of b.idx) {
+          if (text !== t.line_text || !k.startsWith(t.side + ':')) continue;
+          const dist = Math.abs(+k.slice(t.side.length + 1) - t.line);
+          if (dist < best) { best = dist; hit = b; hitKey = k; moved = true; }
+        }
+      }
+    }
+    if (!hit) { cands[0].placed.outdated.push({ t, note: from }); cands[0].placed.count++; continue; }
+    const arr = hit.placed.rows.get(hitKey) || [];
+    arr.push({ t, note: from || (moved ? 'line moved' : null) });
+    hit.placed.rows.set(hitKey, arr);
+    hit.placed.count++;
+  }
+  return out;
+}
+
+function indexFile(f) {
+  const idx = new Map();
+  for (const hk of f.hunks) {
+    for (const [t, o, n, s] of hk.lines) {
+      if (t === '\\') continue;
+      if (t !== '-' && n != null) idx.set('new:' + n, s);
+      if (t !== '+' && o != null) idx.set('old:' + o, s);
+    }
+  }
+  return idx;
+}
+
+// ---------------------------------------------------------- file block
+
+function fileBlock(f, o) {
+  const isMsg = f.path === COMMIT_MSG;
+  const one = f.status === 'message';
+  const pl = o.placed || { rows: new Map(), filelevel: [], outdated: [], count: 0 };
+  const el = h('div', { class: 'file', id: o.id });
+  const tbody = h('tbody');
+  const extra = h('div');
+
+  const post = (anchor, body) => o.onComment(anchor, body);
+  const openForm = (tr, side, line) => {
+    let after = tr;
+    while (after.nextSibling && after.nextSibling.classList.contains('trow')) after = after.nextSibling;
+    if (after.nextSibling && after.nextSibling.classList.contains('frow')) {
+      after.nextSibling.querySelector('textarea').focus();
+      return;
+    }
+    const row = h('tr', { class: 'frow' }, h('td', { colspan: 3 }, commentForm({
+      onsubmit: body => post({ side, line }, body), oncancel: () => row.remove(),
+    })));
+    after.after(row);
+    row.querySelector('textarea').focus();
+  };
+  const openFileForm = () => {
+    el.classList.remove('closed');
+    if (extra.querySelector('.cform')) { extra.querySelector('textarea').focus(); return; }
+    const box = h('div', { class: 'file-extra' }, commentForm({
+      placeholder: 'Comment on the whole file.',
+      onsubmit: body => post({ side: 'new', line: null }, body), oncancel: () => box.remove(),
+    }));
+    put(extra, box);
+    box.querySelector('textarea').focus();
+  };
+
+  // One line of the diff, or of the file around it, with its comments.
+  // Only lines of the patch can take a comment: a reply quotes the patch.
+  const addLine = (t, on, nn, s, inPatch) => {
+    if (t === '\\') {
+      put(tbody, h('tr', { class: 'l nonl' }, h('td', { class: 'no o' }), h('td', { class: 'no' }),
+        h('td', { class: 'code' }, s)));
+      return;
+    }
+    const side = t === '-' ? 'old' : 'new';
+    const line = t === '-' ? on : nn;
+    const can = inPatch && !!o.onComment && line != null;
+    const tr = h('tr', { class: 'l ' + (t === '+' ? 'add' : t === '-' ? 'del' : 'ctx') + (can ? ' can' : '') + (inPatch ? '' : ' around') },
+      h('td', { class: 'no o' }, on == null ? '' : on), h('td', { class: 'no' }, nn == null ? '' : nn),
+      h('td', { class: 'code' },
+        can ? h('button', { class: 'addc', title: 'Comment on this line', onclick: () => openForm(tr, side, line) }, '+') : null,
+        h('span', { class: 'sign' }, t === ' ' ? '' : t), s === '' ? '​' : s));
+    put(tbody, tr);
+    if (!inPatch) return;
+    const keys = t === ' ' ? ['new:' + nn, 'old:' + on] : [side + ':' + line];
+    for (const k of keys) {
+      for (const item of pl.rows.get(k) || []) {
+        tr.classList.add('hl');
+        put(tbody, h('tr', { class: 'trow' }, h('td', { colspan: 3 }, threadBox(item.t, { note: item.note }))));
+      }
+    }
+  };
+
+  const build = () => {
+    tbody.replaceChildren();
+    for (const hk of f.hunks) {
+      if (hk.header) put(tbody, h('tr', { class: 'hunk' }, h('td', { colspan: 3 }, hk.header)));
+      else if (o.mode === 'cmp') put(tbody, h('tr', { class: 'hunk' }, h('td', { colspan: 3 }, '···')));
+      for (const [t, on, nn, s] of hk.lines) addLine(t, on, nn, s, true);
+    }
+  };
+
+  // The whole file, once it was asked for: the hunks in their place, the
+  // rest folded away until it is opened up.
+  let full = null, shown = null;
+  const moreNote = h('span', { class: 'dim morenote' });
+  const buildFull = () => {
+    tbody.replaceChildren();
+    const L = full.lines;
+    for (let i = 0; i < L.length;) {
+      if (!shown.has(i)) {
+        let j = i;
+        while (j < L.length && !shown.has(j)) j++;
+        const a = i, b = j;
+        const open = (from, to) => {
+          for (let k = Math.max(a, from); k < Math.min(b, to); k++) shown.add(k);
+          buildFull();
+        };
+        put(tbody, h('tr', { class: 'gap' }, h('td', { colspan: 3 },
+          h('span', null, (b - a) + (b - a === 1 ? ' line' : ' lines') + ' not shown'),
+          a > 0 && b - a > 30 ? h('button', { class: 'link', onclick: () => open(a, a + 30) }, '↓ next 30') : null,
+          b < L.length && b - a > 30 ? h('button', { class: 'link', onclick: () => open(b - 30, b) }, '↑ 30 before') : null,
+          h('button', { class: 'link', onclick: () => open(a, b) }, 'show all'))));
+        i = j;
+        continue;
+      }
+      const [t, on, nn, s, inPatch] = L[i++];
+      if (t === '@') put(tbody, h('tr', { class: 'hunk' }, h('td', { colspan: 3 }, s)));
+      else addLine(t, on, nn, s, !!inPatch);
+    }
+  };
+  const more = btn => run(async () => {
+    if (full) {                 // back to the changes alone
+      full = null;
+      btn.textContent = 'More of this file';
+      moreNote.textContent = '';
+      build();
+      return;
+    }
+    btn.disabled = true;
+    try {
+      const out = await o.more();
+      if (!out.lines) {
+        fileDialog(out.path, out.ref, out.plain, 'The patch no longer fits this file as it is on master, ' +
+          'so the changes cannot be shown in place. This is the file as it is there.');
+        return;
+      }
+      full = out;
+      shown = new Set();
+      out.lines.forEach((r, k) => { if (r[4]) for (let d = -10; d <= 10; d++) if (k + d >= 0 && k + d < out.lines.length) shown.add(k + d); });
+      btn.textContent = 'Only the changes';
+      moreNote.textContent = !out.exact ? 'file as on master; the author may have had another version'
+        : out.which === 'new' ? 'this change is in the tree already' : '';
+      el.classList.remove('closed');
+      buildFull();
+    } finally { btn.disabled = false; }
+  });
+
+  const total = f.hunks.reduce((a, hk) => a + hk.lines.length, 0);
+  if (total > BIG_DIFF && !pl.rows.size) {
+    put(tbody, h('tr', null, h('td', { colspan: 3, style: 'padding:12px' },
+      h('button', { onclick: build }, 'Load ' + total + ' lines'))));
+  } else build();
+
+  for (const item of pl.filelevel) put(extra, h('div', { class: 'file-extra' }, threadBox(item.t, { note: item.note || 'whole file' })));
+  if (pl.outdated.length) {
+    put(extra, h('div', { class: 'file-extra' },
+      h('div', { class: 'cap' }, 'Outdated: the line these comments were on is not in this version.'),
+      pl.outdated.map(item => threadBox(item.t, {
+        note: item.note || 'outdated',
+        where: h('span', { class: 'snippet' }, (item.t.line || '') + ': ' + (item.t.line_text || '')),
+      }))));
+  }
+
+  const head = h('div', { class: 'file-head', onclick: e => {
+    if (e.target.closest('button, a')) return;
+    el.classList.toggle('closed');
+  } },
+  h('span', { class: 'caret' }, '▾'),
+  h('span', { class: 'path' }, isMsg ? 'Commit message' : f.path,
+    f.status === 'renamed' ? h('span', { class: 'dim' }, '  (from ' + f.old_path + ')') : null),
+  pl.count ? h('span', { class: 'badge open', title: 'comment threads' }, pl.count) : null,
+  !one && f.status ? h('span', { class: 'st' }, f.status) : null,
+  !one ? h('span', { class: 'mono' }, h('span', { class: 'plus' }, '+' + f.additions), ' ',
+    h('span', { class: 'minus' }, '−' + f.deletions)) : null,
+  moreNote,
+  o.more ? h('button', { class: 'link', title: 'Show the code around the changes, from the PostgreSQL tree', onclick: e => more(e.target) }, 'More of this file') : null,
+  o.onComment ? h('button', { class: 'link', onclick: openFileForm }, 'Comment on file') : null);
+
+  put(el, head, h('div', { class: 'file-body' }, extra,
+    f.binary ? h('div', { class: 'file-extra dim' }, 'Binary file, no text diff.') : null,
+    h('table', { class: 'diff' + (one ? ' one' : '') + (C_FILE.test(f.path) ? ' syms' : '') },
+      h('colgroup', null, h('col', { style: 'width:' + (one ? 0 : 52) + 'px' }), h('col', { style: 'width:52px' }), h('col')),
+      tbody)));
+  return el;
+}
+
+// ------------------------------------------------------------- patches
+
+async function getPS(topic, setId) {
+  const key = topic + '\n' + setId;
+  if (!S.ps.has(key)) S.ps.set(key, await api('/api/patchset?topic=' + enc(topic) + '&set=' + enc(setId)));
+  return S.ps.get(key);
+}
+
+async function tabPatches(body) {
+  const d = S.detail, r = S.route, topic = d.name;
+  if (!d.sets.length) {
+    put(body, h('div', { class: 'empty' }, 'Nobody has posted a patch in this thread yet. ' +
+      'An agent can propose one with the submit_patch tool; it then shows up here for review.'));
+    return;
+  }
+  const has = id => d.sets.some(s => s.id === id);
+  const setId = has(r.params.get('set')) ? r.params.get('set') : d.default_set;
+  const cmp = has(r.params.get('cmp')) && r.params.get('cmp') !== setId ? r.params.get('cmp') : '';
+  const setSel = h('select', { onchange: e => go(topic, 'patches', { set: e.target.value }) },
+    d.sets.map(s => h('option', { value: s.id }, (s.label || s.id) + '  (' + s.files.length + (s.files.length === 1 ? ' patch)' : ' patches)'))));
+  setSel.value = setId;
+  const bar = h('div', { class: 'bar' }, h('label', null, 'Patch set', setSel));
+  if (d.sets.length > 1) {
+    const cmpSel = h('select', { onchange: e => go(topic, 'patches', { set: setId, cmp: e.target.value }) },
+      h('option', { value: '' }, 'nothing'),
+      d.sets.filter(s => s.id !== setId).map(s => h('option', { value: s.id }, s.label || s.id)));
+    cmpSel.value = cmp;
+    put(bar, h('label', null, 'Changes since', cmpSel));
+  }
+  put(body, bar);
+
+  if (cmp) {
+    const c = await api('/api/compare?topic=' + enc(topic) + '&a=' + enc(cmp) + '&b=' + enc(setId));
+    put(body, h('div', { class: 'banner' },
+      'Patch text of ', h('b', null, cmp), ' against ', h('b', null, setId), '. Red lines are only in ' + cmp +
+      ', green lines only in ' + setId + '. Every line keeps its own +/- marker from the patch. ' +
+      c.unchanged + ' file(s) are the same in both. Comments are off in this view.'));
+    if (!c.files.length) put(body, h('div', { class: 'empty' }, 'The two sets have the same patch text.'));
+    for (const f of c.files) put(body, fileBlock(f, { mode: 'cmp' }));
+    return;
+  }
+
+  const ps = await getPS(topic, setId);
+  const cur = ps.set;
+  if (cur.origin === 'local') {
+    put(body, h('div', { class: 'banner local' },
+      h('b', null, 'Local patch, not on the mailing list.'), ' Submitted to pgthreads by ', h('b', null, cur.author),
+      cur.author_kind === 'agent' ? [' ', h('span', { class: 'tag agent' }, 'agent' + (cur.model ? ' · ' + cur.model : ''))] : null,
+      ' ' + ago(cur.mtime) + '. It is stored on this machine only.',
+      cur.note ? md(cur.note) : null));
+  } else {
+    put(body, h('div', { class: 'banner' }, 'Posted to the list by ', h('b', null, cur.author), ' on ' + cur.date + ', ',
+      h('a', { href: href(topic, 'thread', { mail: cur.msg }) }, 'mail #' + cur.msg + ' of the thread'), '.'));
+  }
+  const blocks = [];
+  for (const p of ps.patches) {
+    for (const f of p.files) blocks.push({ patch: p.name, path: f.path, file: f, idx: indexFile(f) });
+  }
+  const placed = placeThreads(blocks, setId);
+  let adds = 0, dels = 0, nfiles = 0;
+  for (const b of blocks) {
+    if (b.path === COMMIT_MSG) continue;
+    nfiles++;
+    adds += b.file.additions;
+    dels += b.file.deletions;
+  }
+  const unsent = S.act.threads.reduce((n, t) => n + t.comments.filter(c => c.sent_at == null).length, 0);
+  put(bar,
+    h('span', { class: 'dim' }, nfiles + (nfiles === 1 ? ' file' : ' files')),
+    h('span', { class: 'mono' }, h('span', { class: 'plus' }, '+' + adds), ' ', h('span', { class: 'minus' }, '−' + dels)),
+    h('span', { class: 'grow' }),
+    h('button', { onclick: () => sandboxDialog(topic, setId), title: 'Apply this patch set in a Docker container, build it and start a server you can psql into' }, 'Sandbox'),
+    h('button', { onclick: () => openFileDialog(), title: 'Look at any file of the PostgreSQL tree, also one this patch does not touch' }, 'Open a file'),
+    h('button', { onclick: () => promptDialog(setId), title: 'A prompt that asks your agent to review this patch set' }, 'Copy prompt for agent'),
+    h('button', { class: 'primary', onclick: () => run(() => emailDialog(setId)),
+      title: 'Turn the comments you pick into a reply for the list. Nothing is sent from here.' },
+    'Generate email', unsent ? h('span', { class: 'badge' }, unsent) : null));
+
+  const post = (patch, path) => async (anchor, text) => {
+    await api('/api/threads', {
+      topic, set: setId, patch, file: path, side: anchor.side, line: anchor.line, body: text,
+    });
+    await afterWrite();
+  };
+
+  const nav = h('div', { class: 'filenav' });
+  const col = h('div');
+  const general = h('div', { class: 'general' }, placed.general.map(t => threadBox(t)));
+  const addGeneral = h('button', { class: 'link', onclick: () => {
+    if (general.querySelector('.cform')) { general.querySelector('.cform textarea').focus(); return; }
+    const form = commentForm({
+      placeholder: 'What you think of ' + setId + ' as a whole. In a mail this goes first.',
+      onsubmit: async text => {
+        await api('/api/threads', { topic, set: setId, body: text });
+        await afterWrite();
+      },
+      oncancel: () => form.remove(),
+    });
+    put(general, form);
+    form.querySelector('textarea').focus();
+  } }, 'Add a comment on ' + setId + ' as a whole');
+  put(col, general, h('div', { class: 'general-add' }, addGeneral));
+  if (placed.orphans.length) {
+    put(col, h('div', { class: 'section-title' }, 'Open comments on files that are not in ' + setId),
+      placed.orphans.map(t => threadBox(t, {
+        note: t.set_id === setId ? null : 'from ' + t.set_id,
+        where: h('span', { class: 'snippet' }, t.file + (t.line ? ':' + t.line : '')),
+      })));
+  }
+  let n = 0;
+  ps.patches.forEach((p, k) => {
+    put(nav, h('div', { class: 'p' }, (k + 1) + '/' + ps.patches.length + ' ' + (p.meta.subject || p.name)));
+    put(col, h('div', { class: 'commit' },
+      h('div', { class: 't' }, (ps.patches.length > 1 ? (k + 1) + '/' + ps.patches.length + '  ' : '') + (p.meta.subject || p.name)),
+      h('div', { class: 'dim mono' }, p.name + (p.meta.from ? ' · ' + p.meta.from : '') + (p.meta.date ? ' · ' + p.meta.date : ''))));
+    if (p.error) put(col, h('div', { class: 'error' }, p.error));
+    for (const f of p.files) {
+      const b = blocks[n++];
+      const id = 'f' + n;
+      put(nav, h('a', { href: '#', onclick: e => {
+        e.preventDefault();
+        const el = document.getElementById(id);
+        el.classList.remove('closed');
+        el.scrollIntoView({ block: 'start' });
+        window.scrollBy(0, -52);
+      } },
+      h('span', { class: 'fn', title: f.path }, '‎' + (f.path === COMMIT_MSG ? 'Commit message' : f.path)),
+      b.placed.count ? h('span', { class: 'badge open' }, b.placed.count) : null));
+      put(col, fileBlock(f, {
+        id, placed: b.placed, onComment: post(p.name, f.path),
+        more: f.path === COMMIT_MSG || f.binary ? null : () => api('/api/source?topic=' + enc(topic) +
+          '&set=' + enc(setId) + '&patch=' + enc(p.name) + '&file=' + enc(f.path)),
+      }));
+    }
+  });
+  put(body, h('div', { class: 'review-grid' }, nav, col));
+}
+
+const TABS = { thread: tabThread, patches: tabPatches };
+
+// ------------------------------------------------------------- dialogs
+
+// buttons: [label, handler, primary].  A handler that returns true keeps
+// the dialog open; one that throws shows the error.
+function showDialog(title, rows, buttons, wide) {
+  const dlg = $('#dlg');
+  dlg.className = wide ? 'wide' : '';
+  const err = h('span', { class: 'minus grow' });
+  dlg.replaceChildren(h('h3', null, title), ...rows.flat(Infinity).filter(Boolean),
+    h('div', { class: 'actions' }, err, h('button', { onclick: () => dlg.close() }, 'Close'),
+      (buttons || []).map(([label, fn, primary]) => {
+        const b = h('button', { class: primary ? 'primary' : '' }, label);
+        b.addEventListener('click', async () => {
+          b.disabled = true;
+          err.textContent = '';
+          try {
+            if (!await fn()) dlg.close();
+          } catch (e) {
+            err.textContent = String(e.message || e);
+          }
+          b.disabled = false;
+        });
+        return b;
+      })));
+  if (!dlg.open) dlg.showModal();
+  return dlg;
+}
+
+// A file of the tree, read only, with line numbers.  In C the names can be
+// clicked (see "code context" below).
+function sourceTable(lines, mark, path) {
+  const tbody = h('tbody');
+  lines.forEach((text, k) => put(tbody, h('tr', { class: 'l ctx' + (k + 1 === mark ? ' hl' : ''), id: k + 1 === mark ? 'src-mark' : null },
+    h('td', { class: 'no o' }), h('td', { class: 'no' }, k + 1), h('td', { class: 'code' }, text === '' ? '\u200b' : text))));
+  return h('table', { class: 'diff one' + (C_FILE.test(path || '') ? ' syms' : '') },
+    h('colgroup', null, h('col', { style: 'width:0' }), h('col', { style: 'width:52px' }), h('col')), tbody);
+}
+
+function fileDialog(path, ref, lines, note) {
+  showDialog(path + (ref ? ' at ' + ref : ''), [
+    note ? h('div', { class: 'banner local' }, note) : null,
+    h('div', { class: 'srcbox' }, sourceTable(lines, null, path)),
+  ], [], true);
+}
+
+// near: { word, end } opens at the first line from `line` to `end` that
+// calls `word`, or at least names it: a caller, shown where it calls.
+function openFileDialog(path, ref, line, near) {
+  const p = h('input', { type: 'text', value: path || '', placeholder: 'src/backend/access/gist/gist.c', style: 'flex:1' });
+  const r = h('input', { type: 'text', value: ref || 'master', title: 'Branch, tag or commit', style: 'width:150px' });
+  const view = h('div', { class: 'srcbox' });
+  const load = async () => {
+    if (!p.value.trim()) { p.focus(); return; }
+    view.replaceChildren(h('div', { class: 'dim', style: 'padding:10px' }, 'Loading…'));
+    try {
+      const out = await api('/api/source/file?path=' + enc(p.value.trim()) + '&ref=' + enc(r.value.trim()));
+      let mark = line;
+      if (near && line) {
+        const to = Math.min(near.end || line, out.lines.length);
+        for (const re of [new RegExp('\\b' + near.word + '\\s*\\('), new RegExp('\\b' + near.word + '\\b')]) {
+          let k = line;
+          while (k <= to && !re.test(out.lines[k - 1])) k++;
+          if (k <= to) { mark = k; break; }
+        }
+      }
+      line = near = null;       // the next file typed into the box has no such line
+      view.replaceChildren(sourceTable(out.lines, mark, out.path));
+      const at = view.querySelector('#src-mark');
+      if (at) at.scrollIntoView({ block: 'center' });
+    } catch (e) {
+      view.replaceChildren(h('div', { class: 'error' }, String(e.message || e)));
+    }
+  };
+  for (const box of [p, r]) box.addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
+  showDialog('Open a file of the PostgreSQL tree', [
+    h('div', { class: 'row name-row' }, p, r, h('button', { class: 'primary', onclick: load }, 'Open')),
+    h('div', { class: 'row dim' }, 'The path as patches write it. On the right a branch such as REL_18_STABLE, a tag or a commit.'),
+    view,
+  ], [], true);
+  if (path) load(); else p.focus();
+}
+
+function promptDialog(setId) {
+  const topic = S.detail.name;
+  const text = 'Review patch set "' + setId + '" of ' + topic + ' in pgthreads (MCP server: ' + mcpUrl() + ').\n' +
+    'Call get_topic to read the thread and get_patch to read the patch. Then call post_review once, with a ' +
+    'summary and your inline comments. Point at real problems; say so when the patch looks right.';
+  const note = h('span', { class: 'dim' });
+  showDialog('Ask an agent to review ' + setId, [
+    h('div', { class: 'row' }, 'Give this to your agent. Its comments show up on this page by themselves.'),
+    h('pre', null, text),
+    h('div', { class: 'row' }, h('button', { onclick: () => copyText(text, note) }, 'Copy'), note),
+    h('div', { class: 'row dim' }, 'Connect the agent once:'),
+    h('pre', null, 'claude mcp add --transport http pgthreads ' + mcpUrl()),
+  ]);
+}
+
+function pickRow(r, picked, update, redo) {
+  const box = h('input', { type: 'checkbox', checked: picked.has(r.comment_id), onchange: e => {
+    if (e.target.checked) picked.add(r.comment_id); else picked.delete(r.comment_id);
+    update();
+  } });
+  const agent = r.author_kind === 'agent';
+  return h('label', { class: 'pick' }, box, h('div', { class: 'grow' },
+    h('div', { class: 'pick-head' },
+      h('span', { class: 'mono' }, r.where),
+      h('span', { class: 'dim' }, r.author),
+      agent ? h('span', { class: 'tag agent' }, 'agent') : null,
+      r.why && r.why !== 'agent comment' ? h('span', { class: 'tag warn' }, r.why) : null,
+      r.draft_id ? h('span', { class: 'tag' }, 'in draft #' + r.draft_id) : null,
+      h('span', { class: 'grow' }),
+      h('button', { class: 'link', title: 'You already sent this one', onclick: e => {
+        e.preventDefault();
+        run(async () => { await api('/api/email/mark', { comment_ids: [r.comment_id] }); await redo(); });
+      } }, 'Mark as sent')),
+    r.snippet != null ? h('div', { class: 'snippet' }, r.snippet.trim() || ' ') : null,
+    h('div', { class: 'pick-body' }, r.body)));
+}
+
+async function emailDialog(setId) {
+  const topic = S.detail.name;
+  const e = await api('/api/email?topic=' + enc(topic) + '&set=' + enc(setId));
+  const redo = async () => { await afterWrite(); await emailDialog(setId); };
+  const picked = new Set(e.unsent.filter(r => r.checked).map(r => r.comment_id));
+  const count = h('span', { class: 'dim' });
+  const update = () => { count.textContent = picked.size + ' of ' + e.unsent.length + ' picked'; };
+  update();
+  const d = e.draft;
+  const waiting = d ? h('div', { class: 'banner local' },
+    h('b', null, 'Draft #' + d.id), ' from ' + ago(d.created_at) + ' holds ' + d.comment_ids.length +
+    (d.comment_ids.length === 1 ? ' comment' : ' comments') + ' and was not seen on the list yet. Did you send it? ',
+    h('div', { class: 'row-buttons' },
+      h('button', { onclick: () => draftDialog(d, setId) }, 'Show it'),
+      h('button', { onclick: () => run(async () => { await api('/api/email/mark', { draft_id: d.id }); await redo(); }) }, 'Yes, mark as sent'),
+      S.sync && S.sync.offline ? null : h('button', { title: 'Read the thread from ' + S.cfg.archive + ' again and look for your mail', onclick: ev => run(async () => {
+        ev.target.disabled = true;
+        try { await api('/api/sync', { topic }); } finally { ev.target.disabled = false; }
+        const before = d.id;
+        await redo();
+        const still = (await api('/api/email?topic=' + enc(topic) + '&set=' + enc(setId))).draft;
+        if (still && still.id === before) toast('Your mail is not on the list yet, or its text was changed.', true);
+      }) }, 'Check the list'),
+      h('button', { onclick: () => run(async () => { await api('/api/email/discard', { draft_id: d.id }); await redo(); }) }, 'No, discard it'))) : null;
+  showDialog('Reply about ' + e.set, [
+    h('div', { class: 'row' }, 'Pick what goes into your reply to ',
+      h('a', { href: e.reply.url, target: '_blank', rel: 'noopener noreferrer' }, 'mail #' + e.reply.n + ' by ' + e.reply.name),
+      '. pgthreads writes the text; you send it from your own mail client.'),
+    e.local ? h('div', { class: 'banner local' }, e.set + ' is a local patch that the list has not seen. ' +
+      'The reply would answer the last mail of the thread.') : null,
+    waiting,
+    h('div', { class: 'picks' }, e.unsent.length
+      ? e.unsent.map(r => pickRow(r, picked, update, redo))
+      : h('div', { class: 'empty' }, 'No comments are waiting to be sent.')),
+    e.sent.length ? h('details', { class: 'sent-list' },
+      h('summary', null, 'Already sent (' + e.sent.length + ')'),
+      e.sent.map(r => h('div', { class: 'pick' }, h('div', { class: 'grow' },
+        h('div', { class: 'pick-head' }, h('span', { class: 'mono' }, r.where),
+          h('span', { class: 'tag ok' }, r.sent_n ? 'sent in mail #' + r.sent_n : 'marked sent'),
+          h('span', { class: 'grow' }),
+          h('button', { class: 'link', onclick: () => run(async () => {
+            await api('/api/email/mark', { comment_ids: [r.comment_id], sent: false });
+            await redo();
+          }) }, 'Not sent')),
+        h('div', { class: 'pick-body' }, r.body))))) : null,
+    h('div', { class: 'row name-row' }, me().email
+      ? ['Your mails are recognised by ', h('span', { class: 'mono' }, me().email), me().name ? ' (' + me().name + ')' : null]
+      : h('span', { class: 'tag warn' }, 'No email set: pgthreads cannot tell which mails are yours, so nothing is marked as sent by itself'),
+      h('button', { class: 'link', onclick: () => meDialog(() => emailDialog(setId)) }, me().email ? 'Change' : 'Add your email'),
+      me().email ? h('span', { class: 'dim' }, 'After a refresh, they are searched for the comments you drafted.') : null),
+    h('div', { class: 'row' }, count),
+  ], [['Generate draft', async () => {
+    if (!picked.size) throw new Error('Pick at least one comment.');
+    const draft = await api('/api/email/draft', { topic, set: setId, comment_ids: [...picked] });
+    await afterWrite();
+    draftDialog(draft, setId);
+    return true;
+  }, true]], true);
+}
+
+function draftDialog(d, setId) {
+  const note = h('span', { class: 'dim' });
+  const close = async () => { $('#dlg').close(); await afterWrite(); };
+  showDialog('Draft #' + d.id, [
+    h('div', { class: 'meta' },
+      h('div', { class: 'k' }, 'Reply to'), h('div', null,
+        h('a', { href: d.reply_url, target: '_blank', rel: 'noopener noreferrer' }, 'mail #' + d.reply_n + ' in the archive')),
+      h('div', { class: 'k' }, 'Subject'), h('div', { class: 'mono' }, d.subject),
+      h('div', { class: 'k' }, 'In-Reply-To'), h('div', { class: 'mono' }, '<' + d.reply_to + '>')),
+    h('pre', { class: 'draft' }, d.body),
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => copyText(d.body, note) }, 'Copy text'), note),
+    h('div', { class: 'row dim' }, 'pgthreads does not send mail. Paste the text into a reply in your mail client and edit it there. ' +
+      'After you send it, Refresh thread finds your mail and marks the comments in it as sent. ' +
+      'If you reword a comment a lot, mark it yourself.'),
+  ], d.status === 'open' ? [
+    ['Back to comments', async () => { await emailDialog(setId); return true; }],
+    ['Discard draft', async () => { await api('/api/email/discard', { draft_id: d.id }); await close(); return true; }],
+    ['Mark as sent', async () => { await api('/api/email/mark', { draft_id: d.id }); await close(); return true; }],
+  ] : [], true);
+}
+
+// -------------------------------------------------------- code context
+
+// A name in C code can be clicked: where master defines it, what calls it
+// and what it calls.  pg.ddx.io is asked at the click, never before.
+const C_FILE = /\.(c|h|y|l|cpp|pgc)$/;
+// the lines of a diff or a file, and the "@@ ... @@ function(" line above a hunk
+const SYM_CELLS = 'table.syms tr.l > td.code, table.syms tr.hunk > td';
+const C_WORDS = new Set(('if else for while do switch case default return sizeof goto break continue typedef struct union enum ' +
+  'static extern const volatile inline register void char short int long float double signed unsigned bool defined').split(' '));
+
+// Worth a click: what is called, and names shaped like PostgreSQL's own
+// (heap_insert, HeapTuple).  Plain words are left alone, comments are full
+// of them; the box at the top of the panel takes any name.
+function symbolish(w, called) {
+  return w.length > 1 && !C_WORDS.has(w) && (called || /[A-Za-z0-9]_[A-Za-z0-9]|[a-z][A-Z]/.test(w));
+}
+
+// The names of a line become spans the first time the pointer is over it,
+// so a long diff stays plain text.
+function markNames(td) {
+  if (td.dataset.sym) return;
+  td.dataset.sym = '1';
+  for (const node of [...td.childNodes]) {
+    if (node.nodeType !== 3) continue;
+    const text = node.nodeValue, parts = [];
+    let last = 0;
+    for (const m of text.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
+      const end = m.index + m[0].length;
+      if (m.index && /[0-9]/.test(text[m.index - 1])) continue;       // the x1F of 0x1F
+      if (!symbolish(m[0], /^\s{0,3}\(/.test(text.slice(end, end + 4)))) continue;
+      parts.push(text.slice(last, m.index), h('span', { class: 'sym', title: 'Where it is defined, what calls it, what it calls' }, m[0]));
+      last = end;
+    }
+    if (parts.length) node.replaceWith(...parts.concat(text.slice(last)).filter(x => x !== ''));
+  }
+}
+
+let symBox = null, symSeq = 0, symWait = 0;
+
+function closeSymbol() {
+  symSeq++;
+  if (symBox) symBox.remove();
+  symBox = null;
+}
+
+// at: the rectangle of the name that was clicked.
+function symbolPanel(name, at) {
+  closeSymbol();
+  const box = symBox = h('div', { class: 'sympanel' });
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const below = vh - at.bottom - 12, above = at.top - 12;
+  box.style.left = Math.max(8, Math.min(at.left, vw - Math.min(520, vw - 16) - 8)) + 'px';
+  if (below >= 260 || below >= above) {
+    box.style.top = (at.bottom + 4) + 'px';
+    box.style.maxHeight = Math.max(160, Math.min(below, 480)) + 'px';
+  } else {
+    box.style.bottom = (vh - at.top + 4) + 'px';
+    box.style.maxHeight = Math.max(160, Math.min(above, 480)) + 'px';
+  }
+  // inside an open dialog, or the dialog's top layer would cover it
+  (document.querySelector('dialog[open]') || document.body).append(box);
+
+  // trail: the names looked at before this one, to go back to
+  const load = async (name, trail) => {
+    const seq = ++symSeq;
+    const inp = h('input', { type: 'text', value: name, spellcheck: 'false', title: 'Any function, macro or type: type its name and press Enter' });
+    inp.addEventListener('keydown', e => {
+      const want = inp.value.trim();
+      if (e.key === 'Enter' && want && want !== name) load(want, trail.concat(name));
+    });
+    const kind = h('span', { class: 'sym-kind', hidden: true });
+    const body = h('div', { class: 'dim sym-wait' }, 'Asking pg.ddx.io…');
+    box.replaceChildren(h('div', { class: 'sym-head' },
+      trail.length ? h('button', { class: 'link', title: 'Back to ' + trail[trail.length - 1], onclick: () => load(trail[trail.length - 1], trail.slice(0, -1)) }, '←') : null,
+      inp, kind, h('button', { class: 'link sym-x', title: 'Close', onclick: closeSymbol }, '×')), body);
+    let d;
+    try {
+      d = await api('/api/source/symbol?name=' + enc(name));
+    } catch (e) {
+      if (seq === symSeq) body.replaceWith(h('div', { class: 'sym-err' }, String(e.message || e)));
+      return;
+    }
+    if (seq !== symSeq) return;
+    kind.textContent = d.kind;
+    kind.hidden = !d.kind;
+    const open = (w, near) => { closeSymbol(); openFileDialog(w.file, d.ref, w.start_line, near); };
+    const row = (w, near, text, note) => h('button', { class: 'sym-row', title: 'Open ' + w.file + ' at line ' + w.start_line, onclick: () => open(w, near) },
+      h('span', { class: 'sym-name' }, text || w.name), h('span', { class: 'dim' }, note || w.file + ':' + w.start_line));
+    const called = d.kind === 'function' || d.kind === 'prototype' || d.kind === 'macro';
+    const placed = d.callees.filter(w => w.file), bare = d.callees.filter(w => !w.file);
+    const callerRows = list => list.map(w => row(w, { word: d.name, end: w.end_line }));
+    const callersCap = (n, open) => (called ? 'Called by' : 'Used by') + ' · ' + n + (open ? '+' : '');
+    const cap = h('div', { class: 'sym-cap' }, callersCap(d.callers.length, d.callers_more));
+    const users = h('div', null, d.callers.length ? callerRows(d.callers) : h('div', { class: 'dim sym-none' }, 'Nothing in the index.'));
+    const rest = d.callers_more ? h('div', { class: 'dim sym-none' }, 'Reading the rest of the list…') : null;
+    body.replaceWith(h('div', null,
+      h('div', { class: 'sym-cap' }, 'Defined'),
+      row(d, null, d.file, d.end_line > d.start_line ? 'lines ' + d.start_line + ' to ' + d.end_line : 'line ' + d.start_line),
+      d.signature ? h('pre', { class: 'sym-sig' }, d.signature) : null,
+      d.doc ? h('div', { class: 'sym-doc dim' }, d.doc) : null,
+      cap, users, rest,
+      called || d.callees.length ? [
+        h('div', { class: 'sym-cap' }, 'Calls · ' + d.callees.length),
+        placed.map(w => row(w)),
+        bare.length ? h('div', { class: 'sym-more' }, bare.map(w =>
+          h('button', { class: 'link', title: 'Look up ' + w.name, onclick: () => load(w.name, trail.concat(name)) }, w.name))) : null,
+        d.callees.length ? null : h('div', { class: 'dim sym-none' }, 'Nothing.'),
+      ] : null,
+      h('div', { class: 'sym-foot' }, 'From the index of master at pg.ddx.io. A comment that names ' +
+        d.name + ' counts as a caller. The calls are read from its own code.')));
+    // the answer stops at 8 callers: when it has that many, the whole list is one more question
+    if (!d.callers_more) return;
+    try {
+      const full = await api('/api/source/callers?name=' + enc(d.name));
+      if (seq !== symSeq) return;
+      cap.textContent = callersCap(full.callers.length, full.more);
+      users.replaceChildren(...callerRows(full.callers));
+      if (full.more) rest.textContent = 'pg.ddx.io lists ' + full.callers.length + ' at most. There may be more.';
+      else rest.remove();
+    } catch (e) {
+      if (seq === symSeq) rest.textContent = 'These are the first ' + d.callers.length + '. The rest could not be read: ' + String(e.message || e);
+    }
+  };
+  load(name, []);
+}
+
+document.addEventListener('mouseover', e => {
+  if (S.sync && S.sync.offline) return;
+  const td = e.target.closest && e.target.closest(SYM_CELLS);
+  if (td) markNames(td);
+});
+
+document.addEventListener('click', e => {
+  const inside = symBox && e.composedPath().includes(symBox);
+  if (symBox && !inside) closeSymbol();
+  clearTimeout(symWait);
+  // a second click selects the word, and a click with a key held is the browser's
+  if (inside || e.button || e.detail > 1 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if ((S.sync && S.sync.offline) || !e.target.closest) return;
+  let s = e.target.closest('.sym');
+  if (!s) {                     // a tap: no pointer was over the line before it
+    const td = e.target.closest(SYM_CELLS);
+    if (!td || td.dataset.sym) return;
+    markNames(td);
+    const hit = document.elementFromPoint(e.clientX, e.clientY);
+    s = hit && hit.closest('.sym');
+    if (!s) return;
+  }
+  const word = s.textContent, at = s.getBoundingClientRect();
+  // wait for the second click of a double click; dragged-over text is a selection, not a question
+  symWait = setTimeout(() => { if (!String(window.getSelection())) symbolPanel(word, at); }, 250);
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !symBox) return;
+  e.preventDefault();           // Esc closes the panel, not the dialog under it
+  e.stopPropagation();
+  closeSymbol();
+}, true);
+
+// ---------------------------------------------------------------- init
+
+async function init() {
+  try {
+    S.cfg = await api('/api/config');
+    const want = ls.get('pgthreads.list');
+    S.list = S.cfg.lists.concat(YOU).includes(want) ? want : S.cfg.lists[0];
+    const r = await api('/api/rev');
+    S.rev = r.rev;
+    takeStatus(r);
+  } catch (e) {
+    $('#main').replaceChildren(h('div', { class: 'error' }, String(e.message || e)));
+    return;
+  }
+  renderMe();
+  renderLists();
+  renderSync();
+  $('#me').addEventListener('click', () => meDialog());
+  $('#q').addEventListener('input', e => { S.filter = e.target.value.toLowerCase().trim(); renderSidebar(); });
+  for (const id of ['only-noreply', 'only-patches', 'only-mine', 'only-new', 'only-aside']) $('#' + id).addEventListener('change', renderSidebar);
+  $('#refresh-pill').addEventListener('click', () => run(afterWrite));
+  window.addEventListener('hashchange', route);
+  await loadTopics();
+  await route();
+  setInterval(poll, 4000);
+}
+
+init();

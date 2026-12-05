@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="en">
+ <head>
+  <title>PostgreSQL: BUG #19780: gtsvector_picksplit() reads uninitialized data when called with three entries</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <meta http-equiv="Content-Type" content="text/xhtml; charset=utf-8" />
+  <meta property="og:url" content="https://www.postgresql.org/message-id/flat/19780-93fb5c0e4ec2af18%40postgresql.org" />
+  <meta property="og:type" content="article" />
+  <meta property="article:author" content="PG Bug reporting form" />
+  <meta property="article:published_time" content="2026-10-21T18:00:01" />
+  <meta property="og:image" content="https://www.postgresql.org/media-archives/img/about/press/elephant.png" />
+  <meta property="og:title" content="BUG #19780: gtsvector_picksplit() reads uninitialized data when called with three entries" />
+  <meta property="og:description" content="" />
+  <meta property="og:site_name" content="PostgreSQL Mailing List Archives" />
+   
+  <meta name="theme-color" content="#336791"/>
+  <meta name="copyright" content="The PostgreSQL Global Development Group" />
+  <link href="/media-archives/css/fontawesome.css?3a12eda8" rel="stylesheet">
+  <link rel="stylesheet" href="/media-archives/css/bootstrap.min.css?3a12eda8">
+  <link rel="shortcut icon" href="/favicon.ico" />
+  
+  <link rel="stylesheet" type="text/css" href="/dyncss/base.css?3a12eda8">
+  
+<meta name="robots" content="noindex" />
+
+  </head>
+  <body>
+    <div class="container-fluid">
+      <div class="row justify-content-md-center">
+        <div class="col">
+          <!-- Header -->
+          <nav class="navbar navbar-expand-lg navbar-light bg-light">
+            <a class="navbar-brand p-0" href="/">
+              <img class="logo" src="/media-archives/img/about/press/elephant.png" alt="PostgreSQL Elephant Logo">
+            </a>
+            <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#pgNavbar" aria-controls="pgNavbar" aria-expanded="false" aria-label="Toggle navigation">
+              <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="pgNavbar">
+              <ul class="navbar-nav mr-auto">
+                <li class="nav-item p-2"><a href="/" title="Home">Home</a></li>
+                <li class="nav-item p-2"><a href="/about/" title="About">About</a></li>
+                <li class="nav-item p-2"><a href="/download/" title="Download">Download</a></li>
+                <li class="nav-item p-2"><a href="/docs/" title="Documentation">Documentation</a></li>
+                <li class="nav-item p-2"><a href="/community/" title="Community">Community</a></li>
+                <li class="nav-item p-2"><a href="/developer/" title="Developers">Developers</a></li>
+                <li class="nav-item p-2"><a href="/support/" title="Support">Support</a></li>
+                <li class="nav-item p-2"><a href="/about/donate/" title="Donate">Donate</a></li>
+                <li class="nav-item p-2"><a href="/account/" title="Your account">Your account</a></li>
+              </ul>
+             <form role="search" method="get" action="https://www.postgresql.org/search/">
+               <div class="input-group">
+                 <input id="q" name="q" type="text" size="20" maxlength="255" accesskey="s"  class="form-control" placeholder="Search for...">
+                 <span class="input-group-btn">
+                   <button class="btn btn-default" type="submit"><i class="fas fa-search"></i></button>
+                 </span>
+               </div><!-- /input-group -->
+             </form>
+            </div>
+          </nav>
+        </div>
+      </div>
+      
+    </div>
+    
+<div class="container-fluid margin archive">
+  <div class="row">
+    <div class="col-lg-2">
+      <div id="pgSideWrap">
+       <div id="pgSideNav">
+         <h2>Quick Links</h2>
+         <ul>
+            <li><a href="/community/">Community</a></li>
+            <li><a href="/community/contributors/">Contributors</a></li>
+            <li><a href="/list/">Mailing Lists</a></li>
+            <li><a href="/community/irc/">IRC</a></li>
+            
+            <li><a href="/community/user-groups/">Local User Groups</a></li>
+            <li><a href="/about/events/">Events</a></li>
+            <li class="last-child"><a href="/community/international/">International Sites</a></li>
+         </ul>
+       </div>
+      </div> <!-- pgSideWrap -->
+    </div>
+    <div class="col-lg-10">
+      <div id="pgContentWrap">
+        
+
+<h1 id="flatMsgSubject" class="subject" data-isfirst="True" data-msgid="3721b4bcc18d7869a5f8340527aceb33">BUG #19780: gtsvector_picksplit() reads uninitialized data when called with three entries</h1>
+<table class="table-sm table-responsive message-header" style="border-bottom: 0.05em solid #E7EAE8; margin-bottom: 1em;">
+ <tr>
+  <th scope="row" style="width: 10%">Lists:</th>
+  <td><span class="listname"><a href="/list/pgsql-bugs/since/202610211800">pgsql-bugs</a></span></td>
+</table>
+
+
+
+<a name="19780-93fb5c0e4ec2af18@postgresql.org"></a>
+<a name="3721b4bcc18d7869a5f8340527aceb33"></a>
+
+
+<table class="table-sm table-responsive message-header" style="border-bottom: 0.05em solid #E7EAE8; margin-bottom: 1em;">
+ <tr>
+  <th scope="row" style="width: 10%">From:</th>
+  <td>PG Bug reporting form &lt;noreply(at)postgresql(dot)org&gt;</td>
+ </tr>
+ <tr>
+  <th scope="row">To:</th>
+  <td>pgsql-bugs(at)lists(dot)postgresql(dot)org</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Cc:</th>
+  <td>exclusion(at)gmail(dot)com</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Subject:</th>
+  <td>BUG #19780: gtsvector_picksplit() reads uninitialized data when called with three entries</td>
+ </tr>
+ <tr>
+  <th scope="row">Date:</th>
+  <td>2026-10-21 18:00:01</td>
+ </tr>
+ <tr>
+  <th scope="row">Message-ID:</th>
+  <td><a href="/message-id/19780-93fb5c0e4ec2af18%40postgresql.org">19780-93fb5c0e4ec2af18@postgresql.org</a></td>
+ </tr>
+ <tr>
+   <th class="align-middle" scope="row">Views:</th>
+   <td>
+     <a href="/message-id/flat/19780-93fb5c0e4ec2af18%40postgresql.org">Whole Thread</a> |
+     <a href="#" data-ref="/message-id/raw/19780-93fb5c0e4ec2af18%40postgresql.org" class="post-link">Raw Message</a> |
+     <a href="#" data-ref="/message-id/mbox/19780-93fb5c0e4ec2af18%40postgresql.org" class="post-link">Download mbox</a>
+ | <a href="#" data-ref="/message-id/resend/19780-93fb5c0e4ec2af18%40postgresql.org" class="post-link">Resend email</a>
+   </td>
+ </tr>
+ 
+  
+    <tr>
+      <th scope="row">Lists:</th>
+      <td>
+        
+          <span class="listname"><a href="/list/pgsql-bugs/since/202610210000">pgsql-bugs</a></span>
+        
+      </td>
+    </tr>
+  
+</table>
+
+<div class="message-content"><p>The following bug has been logged on the website:</p>
+
+<p>Bug reference:      19780<br>Logged by:          Alexander Lakhin<br>Email address:      exclusion(at)gmail(dot)com<br>PostgreSQL version: 19rc1<br>Operating system:   Ubuntu 24.04<br>Description:        </p>
+
+<p>The following script:<br>CREATE TABLE t (i tsvector, j tsvector);<br>CREATE INDEX t_idx ON t USING gist (i tsvector_ops (siglen = &#x27;1800&#x27;), j<br>tsvector_ops);<br>INSERT INTO t SELECT (SELECT string_agg(g::text, &#x27; &#x27;)::tsvector FROM<br>generate_series(1, 200) g), &#x27;x&#x27;::tsvector FROM generate_series(1, 4);</p>
+
+<p>INSERT INTO t SELECT (SELECT string_agg(g::text, &#x27; &#x27;)::tsvector FROM<br>generate_series(1, 200) g) || &#x27;a&#x27;, &#x27;x&#x27;::tsvector;</p>
+
+<p>being executed under Valgrind, triggers:<br>==00:00:00:57.066 1678143== Conditional jump or move depends on<br>uninitialised value(s)<br>==00:00:00:57.066 1678143==    at 0x48CBC35: gtsvector_picksplit<br>(tsgistidx.c:685)<br>==00:00:00:57.066 1678143==    by 0x493208E: FunctionCall2Coll (fmgr.c:1163)<br>==00:00:00:57.066 1678143==    by 0x41409A3: gistUserPicksplit<br>(gistsplit.c:433)<br>==00:00:00:57.066 1678143==    by 0x414127B: gistSplitByKey<br>(gistsplit.c:697)<br>==00:00:00:57.066 1678143==    by 0x4141504: gistSplitByKey<br>(gistsplit.c:747)<br>==00:00:00:57.066 1678143==    by 0x4134199: gistSplit (gist.c:1483)<br>==00:00:00:57.066 1678143==    by 0x4131D58: gistplacetopage (gist.c:316)<br>==00:00:00:57.066 1678143==    by 0x4133D6D: gistinserttuples (gist.c:1310)<br>==00:00:00:57.066 1678143==    by 0x4133CC7: gistinserttuple (gist.c:1263)<br>==00:00:00:57.066 1678143==    by 0x413310D: gistdoinsert (gist.c:892)<br>==00:00:00:57.067 1678143==    by 0x41319E7: gistinsert (gist.c:191)<br>==00:00:00:57.067 1678143==    by 0x4184D62: index_insert (indexam.c:231)<br>==00:00:00:57.067 1678143==</p>
+
+<p>Reproduced on REL_14_STABLE .. master.</p>
+
+<p></p></div>
+
+
+
+
+
+
+
+
+
+
+
+
+  <hr style="margin-bottom: 0.5rem;" />
+
+
+<a name="CAGRkXqTnM1a9o9raz-3qZfHagf_An5fyyNdb7=uTAREpQ9Md4w@mail.gmail.com"></a>
+<a name="0905af20218666cc22e46813cd3b8dc3"></a>
+
+
+<table class="table-sm table-responsive message-header" style="border-bottom: 0.05em solid #E7EAE8; margin-bottom: 1em;">
+ <tr>
+  <th scope="row" style="width: 10%">From:</th>
+  <td>shihao zhong &lt;zhong950419(at)gmail(dot)com&gt;</td>
+ </tr>
+ <tr>
+  <th scope="row">To:</th>
+  <td>exclusion(at)gmail(dot)com, pgsql-bugs(at)lists(dot)postgresql(dot)org</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Subject:</th>
+  <td>Re: BUG #19780: gtsvector_picksplit() reads uninitialized data when
+ called with three entries</td>
+ </tr>
+ <tr>
+  <th scope="row">Date:</th>
+  <td>2026-11-04 05:42:55</td>
+ </tr>
+ <tr>
+  <th scope="row">Message-ID:</th>
+  <td><a href="/message-id/CAGRkXqTnM1a9o9raz-3qZfHagf_An5fyyNdb7%3DuTAREpQ9Md4w%40mail.gmail.com">CAGRkXqTnM1a9o9raz-3qZfHagf_An5fyyNdb7=uTAREpQ9Md4w@mail.gmail.com</a></td>
+ </tr>
+ <tr>
+   <th class="align-middle" scope="row">Views:</th>
+   <td>
+     <a href="/message-id/flat/CAGRkXqTnM1a9o9raz-3qZfHagf_An5fyyNdb7%3DuTAREpQ9Md4w%40mail.gmail.com">Whole Thread</a> |
+     <a href="#" data-ref="/message-id/raw/CAGRkXqTnM1a9o9raz-3qZfHagf_An5fyyNdb7%3DuTAREpQ9Md4w%40mail.gmail.com" class="post-link">Raw Message</a> |
+     <a href="#" data-ref="/message-id/mbox/CAGRkXqTnM1a9o9raz-3qZfHagf_An5fyyNdb7%3DuTAREpQ9Md4w%40mail.gmail.com" class="post-link">Download mbox</a>
+ | <a href="#" data-ref="/message-id/resend/CAGRkXqTnM1a9o9raz-3qZfHagf_An5fyyNdb7%3DuTAREpQ9Md4w%40mail.gmail.com" class="post-link">Resend email</a>
+   </td>
+ </tr>
+ 
+  
+    <tr>
+      <th scope="row">Lists:</th>
+      <td>
+        
+          <span class="listname"><a href="/list/pgsql-bugs/since/202611040000">pgsql-bugs</a></span>
+        
+      </td>
+    </tr>
+  
+</table>
+
+<div class="message-content"><p>Hi Alexander,</p>
+
+<p>Thanks for the report. With only two entries, the cache of the second<br>one is used before it is filled.</p>
+
+<p>Your two column case is harmless. With one column, the index can miss<br>rows until REINDEX.</p>
+
+<p>The attached patch fills the cache earlier and adds a test.</p>
+
+<p>Thanks,<br>Shihao<br></p></div>
+
+
+  <table class="table table-sm table-responsive message-attachments">
+    <thead>
+      <tr>
+        <th scope="col">Attachment</th>
+        <th scope="col">Content-Type</th>
+        <th scope="col">Size</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+        <tr>
+          <th scope="row">
+            
+              <a href="/message-id/attachment/208154/v1-0001-Fix-gtsvector_picksplit-with-only-two-entries.patch">v1-0001-Fix-gtsvector_picksplit-with-only-two-entries.patch</a>
+            
+          </th>
+          <td>application/octet-stream</td>
+          <td>3.5 KB</td>
+        </tr>
+      
+    </tbody>
+  </table>
+
+
+
+
+
+
+
+
+
+
+
+  <hr style="margin-bottom: 0.5rem;" />
+
+
+<a name="CAJTYsWXsSUrxpL7tF_AcDX-c5BYLvOes7_W==f1Y_pMgUSgQNQ@mail.gmail.com"></a>
+<a name="7c2b8bd3af28b60026c4bcc2a363e8c6"></a>
+
+
+<table class="table-sm table-responsive message-header" style="border-bottom: 0.05em solid #E7EAE8; margin-bottom: 1em;">
+ <tr>
+  <th scope="row" style="width: 10%">From:</th>
+  <td>Ayush Tiwari &lt;ayushtiwari(dot)slg01(at)gmail(dot)com&gt;</td>
+ </tr>
+ <tr>
+  <th scope="row">To:</th>
+  <td>shihao zhong &lt;zhong950419(at)gmail(dot)com&gt;</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Cc:</th>
+  <td>exclusion(at)gmail(dot)com, pgsql-bugs(at)lists(dot)postgresql(dot)org</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Subject:</th>
+  <td>Re: BUG #19780: gtsvector_picksplit() reads uninitialized data when
+ called with three entries</td>
+ </tr>
+ <tr>
+  <th scope="row">Date:</th>
+  <td>2026-11-04 15:48:57</td>
+ </tr>
+ <tr>
+  <th scope="row">Message-ID:</th>
+  <td><a href="/message-id/CAJTYsWXsSUrxpL7tF_AcDX-c5BYLvOes7_W%3D%3Df1Y_pMgUSgQNQ%40mail.gmail.com">CAJTYsWXsSUrxpL7tF_AcDX-c5BYLvOes7_W==f1Y_pMgUSgQNQ@mail.gmail.com</a></td>
+ </tr>
+ <tr>
+   <th class="align-middle" scope="row">Views:</th>
+   <td>
+     <a href="/message-id/flat/CAJTYsWXsSUrxpL7tF_AcDX-c5BYLvOes7_W%3D%3Df1Y_pMgUSgQNQ%40mail.gmail.com">Whole Thread</a> |
+     <a href="#" data-ref="/message-id/raw/CAJTYsWXsSUrxpL7tF_AcDX-c5BYLvOes7_W%3D%3Df1Y_pMgUSgQNQ%40mail.gmail.com" class="post-link">Raw Message</a> |
+     <a href="#" data-ref="/message-id/mbox/CAJTYsWXsSUrxpL7tF_AcDX-c5BYLvOes7_W%3D%3Df1Y_pMgUSgQNQ%40mail.gmail.com" class="post-link">Download mbox</a>
+ | <a href="#" data-ref="/message-id/resend/CAJTYsWXsSUrxpL7tF_AcDX-c5BYLvOes7_W%3D%3Df1Y_pMgUSgQNQ%40mail.gmail.com" class="post-link">Resend email</a>
+   </td>
+ </tr>
+ 
+  
+    <tr>
+      <th scope="row">Lists:</th>
+      <td>
+        
+          <span class="listname"><a href="/list/pgsql-bugs/since/202611040000">pgsql-bugs</a></span>
+        
+      </td>
+    </tr>
+  
+</table>
+
+<div class="message-content"><p>Hi,</p>
+
+<p>On Wed, 4 Nov 2026 at 11:13, shihao zhong &lt;zhong950419(at)gmail(dot)com&gt; wrote:<br>&gt;<br>&gt; Thanks for the report. With only two entries, the cache of the second<br>&gt; one is used before it is filled.</p>
+
+<p>+1</p>
+
+<p>&gt; Your two column case is harmless. With one column, the index can miss<br>&gt; rows until REINDEX.<br>&gt;<br>&gt; The attached patch fills the cache earlier and adds a test.</p>
+
+<p>Thanks for the patch, it looks good to me.</p>
+
+<p>Regards,<br>Ayush</p>
+
+<p></p></div>
+
+
+
+
+
+
+
+
+
+
+
+
+  <hr style="margin-bottom: 0.5rem;" />
+
+
+<a name="au2HNfBBz9haENO4@paquier.xyz"></a>
+<a name="8896660ed8a7f53e1434d0d1a7fa85c2"></a>
+
+
+<table class="table-sm table-responsive message-header" style="border-bottom: 0.05em solid #E7EAE8; margin-bottom: 1em;">
+ <tr>
+  <th scope="row" style="width: 10%">From:</th>
+  <td>Michael Paquier &lt;michael(at)paquier(dot)xyz&gt;</td>
+ </tr>
+ <tr>
+  <th scope="row">To:</th>
+  <td>shihao zhong &lt;zhong950419(at)gmail(dot)com&gt;</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Cc:</th>
+  <td>exclusion(at)gmail(dot)com, pgsql-bugs(at)lists(dot)postgresql(dot)org</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Subject:</th>
+  <td>Re: BUG #19780: gtsvector_picksplit() reads uninitialized data when
+ called with three entries</td>
+ </tr>
+ <tr>
+  <th scope="row">Date:</th>
+  <td>2026-11-06 07:52:21</td>
+ </tr>
+ <tr>
+  <th scope="row">Message-ID:</th>
+  <td><a href="/message-id/au2HNfBBz9haENO4%40paquier.xyz">au2HNfBBz9haENO4@paquier.xyz</a></td>
+ </tr>
+ <tr>
+   <th class="align-middle" scope="row">Views:</th>
+   <td>
+     <a href="/message-id/flat/au2HNfBBz9haENO4%40paquier.xyz">Whole Thread</a> |
+     <a href="#" data-ref="/message-id/raw/au2HNfBBz9haENO4%40paquier.xyz" class="post-link">Raw Message</a> |
+     <a href="#" data-ref="/message-id/mbox/au2HNfBBz9haENO4%40paquier.xyz" class="post-link">Download mbox</a>
+ | <a href="#" data-ref="/message-id/resend/au2HNfBBz9haENO4%40paquier.xyz" class="post-link">Resend email</a>
+   </td>
+ </tr>
+ 
+  
+    <tr>
+      <th scope="row">Lists:</th>
+      <td>
+        
+          <span class="listname"><a href="/list/pgsql-bugs/since/202611060000">pgsql-bugs</a></span>
+        
+      </td>
+    </tr>
+  
+</table>
+
+<div class="message-content"><p>On Wed, Nov 04, 2026 at 12:42:55AM -0500, shihao zhong wrote:<br>&gt; Thanks for the report. With only two entries, the cache of the second<br>&gt; one is used before it is filled.<br>&gt; <br>&gt; Your two column case is harmless. With one column, the index can miss<br>&gt; rows until REINDEX.<br>&gt; <br>&gt; The attached patch fills the cache earlier and adds a test.</p>
+
+<p>So the problem is this one, where we could try to read the cached data<br>for seed_2 but it&#x27;s just not initialized yet:<br>datum_r = gtsvector_alloc(SIGNKEY | (cache[seed_2].allistrue ?<br>    ALLISTRUE : 0), siglen, cache[seed_2].sign);                                                                                                                   </p>
+
+<p>Calling fillcache() earlier so as datum_r and datum_l are built from<br>correct values is enough.  Your change makes sense.<br>--<br>Michael<br></p></div>
+
+
+
+
+
+
+
+
+
+
+
+
+  <hr style="margin-bottom: 0.5rem;" />
+
+
+<a name="au2M5c6TISykG8QR@paquier.xyz"></a>
+<a name="1418fafe571f2318aede11ed902715ad"></a>
+
+
+<table class="table-sm table-responsive message-header" style="border-bottom: 0.05em solid #E7EAE8; margin-bottom: 1em;">
+ <tr>
+  <th scope="row" style="width: 10%">From:</th>
+  <td>Michael Paquier &lt;michael(at)paquier(dot)xyz&gt;</td>
+ </tr>
+ <tr>
+  <th scope="row">To:</th>
+  <td>shihao zhong &lt;zhong950419(at)gmail(dot)com&gt;</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Cc:</th>
+  <td>exclusion(at)gmail(dot)com, pgsql-bugs(at)lists(dot)postgresql(dot)org</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Subject:</th>
+  <td>Re: BUG #19780: gtsvector_picksplit() reads uninitialized data when
+ called with three entries</td>
+ </tr>
+ <tr>
+  <th scope="row">Date:</th>
+  <td>2026-11-06 08:16:37</td>
+ </tr>
+ <tr>
+  <th scope="row">Message-ID:</th>
+  <td><a href="/message-id/au2M5c6TISykG8QR%40paquier.xyz">au2M5c6TISykG8QR@paquier.xyz</a></td>
+ </tr>
+ <tr>
+   <th class="align-middle" scope="row">Views:</th>
+   <td>
+     <a href="/message-id/flat/au2M5c6TISykG8QR%40paquier.xyz">Whole Thread</a> |
+     <a href="#" data-ref="/message-id/raw/au2M5c6TISykG8QR%40paquier.xyz" class="post-link">Raw Message</a> |
+     <a href="#" data-ref="/message-id/mbox/au2M5c6TISykG8QR%40paquier.xyz" class="post-link">Download mbox</a>
+ | <a href="#" data-ref="/message-id/resend/au2M5c6TISykG8QR%40paquier.xyz" class="post-link">Resend email</a>
+   </td>
+ </tr>
+ 
+  
+    <tr>
+      <th scope="row">Lists:</th>
+      <td>
+        
+          <span class="listname"><a href="/list/pgsql-bugs/since/202611060000">pgsql-bugs</a></span>
+        
+      </td>
+    </tr>
+  
+</table>
+
+<div class="message-content"><p>On Fri, Nov 06, 2026 at 04:52:21PM +0900, Michael Paquier wrote:<br>&gt; So the problem is this one, where we could try to read the cached data<br>&gt; for seed_2 but it&#x27;s just not initialized yet:<br>&gt; datum_r = gtsvector_alloc(SIGNKEY | (cache[seed_2].allistrue ?<br>&gt;     ALLISTRUE : 0), siglen, cache[seed_2].sign);<br>&gt; <br>&gt; Calling fillcache() earlier so as datum_r and datum_l are built from<br>&gt; correct values is enough.  Your change makes sense.</p>
+
+<p>+INSERT INTO test_tsvector_wide<br>+  SELECT &#x27;foo&#x27;, decode(string_agg(md5(g::text), &#x27;&#x27;), &#x27;hex&#x27;)<br>+  FROM generate_series(1, 300) g;</p>
+
+<p>By the way, this test is going to piss buildfarm members that have<br>FIPS enabled, where md5() calls fail.  Could it be possible to write a<br>test that&#x27;s more portable across the board?  There is a v19 RC2 in<br>sight, and it&#x27;s already late in the week here so this will have to<br>wait until the tag of the next version is pushed around next<br>Wednesday.  It&#x27;s an old issue, so a few more days will not matter.</p>
+
+<p>There is a fipshash() in test_setup.sql, written for portability, but<br>perhaps we can make the test much faster by using the same tricks as<br>test_decoding&#x27;s toast.sql in terms of generation of long values?<br>--<br>Michael<br></p></div>
+
+
+
+
+
+
+
+
+
+
+
+
+  <hr style="margin-bottom: 0.5rem;" />
+
+
+<a name="CAGRkXqS9swKbFfPrAyAxHqTiQZTAZMf9whuXDCS8d+-y-xyk0A@mail.gmail.com"></a>
+<a name="67081112f2e508bf7d5c60f7862c8fb8"></a>
+
+
+<table class="table-sm table-responsive message-header" style="border-bottom: 0.05em solid #E7EAE8; margin-bottom: 1em;">
+ <tr>
+  <th scope="row" style="width: 10%">From:</th>
+  <td>shihao zhong &lt;zhong950419(at)gmail(dot)com&gt;</td>
+ </tr>
+ <tr>
+  <th scope="row">To:</th>
+  <td>Michael Paquier &lt;michael(at)paquier(dot)xyz&gt;</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Cc:</th>
+  <td>exclusion(at)gmail(dot)com, pgsql-bugs(at)lists(dot)postgresql(dot)org</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Subject:</th>
+  <td>Re: BUG #19780: gtsvector_picksplit() reads uninitialized data when
+ called with three entries</td>
+ </tr>
+ <tr>
+  <th scope="row">Date:</th>
+  <td>2026-11-08 00:02:15</td>
+ </tr>
+ <tr>
+  <th scope="row">Message-ID:</th>
+  <td><a href="/message-id/CAGRkXqS9swKbFfPrAyAxHqTiQZTAZMf9whuXDCS8d%2B-y-xyk0A%40mail.gmail.com">CAGRkXqS9swKbFfPrAyAxHqTiQZTAZMf9whuXDCS8d+-y-xyk0A@mail.gmail.com</a></td>
+ </tr>
+ <tr>
+   <th class="align-middle" scope="row">Views:</th>
+   <td>
+     <a href="/message-id/flat/CAGRkXqS9swKbFfPrAyAxHqTiQZTAZMf9whuXDCS8d%2B-y-xyk0A%40mail.gmail.com">Whole Thread</a> |
+     <a href="#" data-ref="/message-id/raw/CAGRkXqS9swKbFfPrAyAxHqTiQZTAZMf9whuXDCS8d%2B-y-xyk0A%40mail.gmail.com" class="post-link">Raw Message</a> |
+     <a href="#" data-ref="/message-id/mbox/CAGRkXqS9swKbFfPrAyAxHqTiQZTAZMf9whuXDCS8d%2B-y-xyk0A%40mail.gmail.com" class="post-link">Download mbox</a>
+ | <a href="#" data-ref="/message-id/resend/CAGRkXqS9swKbFfPrAyAxHqTiQZTAZMf9whuXDCS8d%2B-y-xyk0A%40mail.gmail.com" class="post-link">Resend email</a>
+   </td>
+ </tr>
+ 
+  
+    <tr>
+      <th scope="row">Lists:</th>
+      <td>
+        
+          <span class="listname"><a href="/list/pgsql-bugs/since/202611080000">pgsql-bugs</a></span>
+        
+      </td>
+    </tr>
+  
+</table>
+
+<div class="message-content"><p>&gt; By the way, this test is going to piss buildfarm members that have<br>&gt; FIPS enabled, where md5() calls fail.</p>
+
+<p>aha. I am not aware of that.</p>
+
+<p>v2 uses repeat() and sets the column to STORAGE<br>EXTERNAL so it stays uncompressed, like toast.sql does.</p>
+
+<p>Thanks,<br>Shihao<br></p></div>
+
+
+  <table class="table table-sm table-responsive message-attachments">
+    <thead>
+      <tr>
+        <th scope="col">Attachment</th>
+        <th scope="col">Content-Type</th>
+        <th scope="col">Size</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+        <tr>
+          <th scope="row">
+            
+              <a href="/message-id/attachment/208479/v2-0001-Fix-gtsvector_picksplit-with-only-two-entries.patch">v2-0001-Fix-gtsvector_picksplit-with-only-two-entries.patch</a>
+            
+          </th>
+          <td>application/octet-stream</td>
+          <td>3.6 KB</td>
+        </tr>
+      
+    </tbody>
+  </table>
+
+
+
+
+
+
+
+
+
+
+
+  <hr style="margin-bottom: 0.5rem;" />
+
+
+<a name="avD2zTs4J4WU-83o@paquier.xyz"></a>
+<a name="7b424bac519b11a5a516b34a06f0a627"></a>
+
+
+<table class="table-sm table-responsive message-header" style="border-bottom: 0.05em solid #E7EAE8; margin-bottom: 1em;">
+ <tr>
+  <th scope="row" style="width: 10%">From:</th>
+  <td>Michael Paquier &lt;michael(at)paquier(dot)xyz&gt;</td>
+ </tr>
+ <tr>
+  <th scope="row">To:</th>
+  <td>shihao zhong &lt;zhong950419(at)gmail(dot)com&gt;</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Cc:</th>
+  <td>exclusion(at)gmail(dot)com, pgsql-bugs(at)lists(dot)postgresql(dot)org</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Subject:</th>
+  <td>Re: BUG #19780: gtsvector_picksplit() reads uninitialized data when
+ called with three entries</td>
+ </tr>
+ <tr>
+  <th scope="row">Date:</th>
+  <td>2026-11-08 22:25:17</td>
+ </tr>
+ <tr>
+  <th scope="row">Message-ID:</th>
+  <td><a href="/message-id/avD2zTs4J4WU-83o%40paquier.xyz">avD2zTs4J4WU-83o@paquier.xyz</a></td>
+ </tr>
+ <tr>
+   <th class="align-middle" scope="row">Views:</th>
+   <td>
+     <a href="/message-id/flat/avD2zTs4J4WU-83o%40paquier.xyz">Whole Thread</a> |
+     <a href="#" data-ref="/message-id/raw/avD2zTs4J4WU-83o%40paquier.xyz" class="post-link">Raw Message</a> |
+     <a href="#" data-ref="/message-id/mbox/avD2zTs4J4WU-83o%40paquier.xyz" class="post-link">Download mbox</a>
+ | <a href="#" data-ref="/message-id/resend/avD2zTs4J4WU-83o%40paquier.xyz" class="post-link">Resend email</a>
+   </td>
+ </tr>
+ 
+  
+    <tr>
+      <th scope="row">Lists:</th>
+      <td>
+        
+          <span class="listname"><a href="/list/pgsql-bugs/since/202611080000">pgsql-bugs</a></span>
+        
+      </td>
+    </tr>
+  
+</table>
+
+<div class="message-content"><p>On Sat, Nov 07, 2026 at 07:02:15PM -0500, shihao zhong wrote:<br>&gt; v2 uses repeat() and sets the column to STORAGE<br>&gt; EXTERNAL so it stays uncompressed, like toast.sql does.</p>
+
+<p>This version works here, and the test is much, much cheaper than in<br>your v1 where most of the extra time was spent to build the long<br>value.  Thanks for updating the patch.</p>
+
+<p>(We&#x27;re in freeze period for the release, so I&#x27;ll get back to it in 48<br>hours or so after the version tags are pushed.)<br>--<br>Michael<br></p></div>
+
+
+
+
+
+
+
+
+
+
+
+
+  <hr style="margin-bottom: 0.5rem;" />
+
+
+<a name="avO3zATY5fikJE5G@paquier.xyz"></a>
+<a name="cf81117842a9aaf520409fd2c016e351"></a>
+
+
+<table class="table-sm table-responsive message-header" style="border-bottom: 0.05em solid #E7EAE8; margin-bottom: 1em;">
+ <tr>
+  <th scope="row" style="width: 10%">From:</th>
+  <td>Michael Paquier &lt;michael(at)paquier(dot)xyz&gt;</td>
+ </tr>
+ <tr>
+  <th scope="row">To:</th>
+  <td>shihao zhong &lt;zhong950419(at)gmail(dot)com&gt;</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Cc:</th>
+  <td>exclusion(at)gmail(dot)com, pgsql-bugs(at)lists(dot)postgresql(dot)org</td>
+ </tr>
+
+ <tr>
+  <th scope="row">Subject:</th>
+  <td>Re: BUG #19780: gtsvector_picksplit() reads uninitialized data when
+ called with three entries</td>
+ </tr>
+ <tr>
+  <th scope="row">Date:</th>
+  <td>2026-11-11 00:33:16</td>
+ </tr>
+ <tr>
+  <th scope="row">Message-ID:</th>
+  <td><a href="/message-id/avO3zATY5fikJE5G%40paquier.xyz">avO3zATY5fikJE5G@paquier.xyz</a></td>
+ </tr>
+ <tr>
+   <th class="align-middle" scope="row">Views:</th>
+   <td>
+     <a href="/message-id/flat/avO3zATY5fikJE5G%40paquier.xyz">Whole Thread</a> |
+     <a href="#" data-ref="/message-id/raw/avO3zATY5fikJE5G%40paquier.xyz" class="post-link">Raw Message</a> |
+     <a href="#" data-ref="/message-id/mbox/avO3zATY5fikJE5G%40paquier.xyz" class="post-link">Download mbox</a>
+ | <a href="#" data-ref="/message-id/resend/avO3zATY5fikJE5G%40paquier.xyz" class="post-link">Resend email</a>
+   </td>
+ </tr>
+ 
+  
+    <tr>
+      <th scope="row">Lists:</th>
+      <td>
+        
+          <span class="listname"><a href="/list/pgsql-bugs/since/202611110000">pgsql-bugs</a></span>
+        
+      </td>
+    </tr>
+  
+</table>
+
+<div class="message-content"><p>On Mon, Nov 09, 2026 at 07:25:17AM +0900, Michael Paquier wrote:<br>&gt; (We&#x27;re in freeze period for the release, so I&#x27;ll get back to it in 48<br>&gt; hours or so after the version tags are pushed.)</p>
+
+<p>Applied down to v15 as of 1d657c6e013e.<br>--<br>Michael<br></p></div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<form id="mail_other_options_form" method="post" action="/"></form>
+
+      </div> <!-- pgContentWrap -->
+    </div>
+  </div>
+</div>
+
+    <!-- Footer -->
+    <footer id="footer">
+      <div class="container">
+        <div class="row">
+          <div class="col-md-12">
+            <ul>
+              <li><a href="https://twitter.com/postgresql"><img src="/media-archives/img/atpostgresql.png" alt="@postgresql"></a></li>
+              <li><a href="https://git.postgresql.org/gitweb/?p=postgresql.git"><img src="/media-archives/img/git.png" alt="Git"></a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <!-- Copyright -->
+      <div class="container">
+        <a href="/about/privacypolicy">Privacy Policy</a> |
+        <a href="/about/policies/coc/">Code of Conduct</a> |
+        <a href="/about/">About PostgreSQL</a> |
+        <a href="/about/contact/">Contact</a><br/>
+        <p>Copyright &copy; 1996-2026 The PostgreSQL Global Development Group</p>
+      </div>
+    </footer>
+    <script src="/media-archives/js/jquery-3.2.1.slim.min.js?3a12eda8"></script>
+    <script src="/media-archives/js/popper.min.js?3a12eda8"></script>
+    <script src="/media-archives/js/bootstrap.min.js?3a12eda8"></script>
+    <script src="/media-archives/js/main.js?3a12eda8"></script>
+  </body>
+</html>

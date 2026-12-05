@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en" data-screen="home">
+<head>
+<meta charset="utf-8">
+<title>pgthreads mock v3</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Same structure and base colours as pgthreads today. What is new:
+   a home page that shows what the tool can do, and a three-step path on every thread. */
+:root {
+  --bg: #ffffff; --bg2: #f6f8fa; --bg3: #eaeef2; --fg: #1f2328; --dim: #656d76; --line: #d0d7de;
+  --accent: #0969da; --accent-fg: #ffffff; --step: #ddf4ff;
+  --patch-bg: #dafbe1; --patch-fg: #1a7f37; --com-bg: #fff1cc; --com-fg: #7d4e00; --you-bg: #ecdfff; --you-fg: #6639ba;
+  --area-bg: #eaeef2; --area-fg: #57606a; --agent-bg: #ffe3f1; --agent-fg: #99286e;
+  --add: #e6ffec; --add-n: #ccffd8; --del: #ffebe9; --del-n: #ffd7d5; --hunk: #f6f8fa;
+  --g: #4ac26b; --r: #ff8182; --p: #a475f9; --a: #d4a72c;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1117; --bg2: #161b22; --bg3: #21262d; --fg: #e6edf3; --dim: #8b949e; --line: #30363d;
+    --accent: #4493f8; --accent-fg: #ffffff; --step: #10284a;
+    --patch-bg: #12331f; --patch-fg: #56d364; --com-bg: #3a2c0b; --com-fg: #e3b341; --you-bg: #2c2147; --you-fg: #c297ff;
+    --area-bg: #21262d; --area-fg: #9da7b3; --agent-bg: #3d1a30; --agent-fg: #f29acb;
+    --add: #12261e; --add-n: #1a4028; --del: #2d1517; --del-n: #542426; --hunk: #161b22;
+    --g: #3fb950; --r: #f85149; --p: #a371f7; --a: #d29922;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1117; --bg2: #161b22; --bg3: #21262d; --fg: #e6edf3; --dim: #8b949e; --line: #30363d;
+  --accent: #4493f8; --accent-fg: #ffffff; --step: #10284a;
+  --patch-bg: #12331f; --patch-fg: #56d364; --com-bg: #3a2c0b; --com-fg: #e3b341; --you-bg: #2c2147; --you-fg: #c297ff;
+  --area-bg: #21262d; --area-fg: #9da7b3; --agent-bg: #3d1a30; --agent-fg: #f29acb;
+  --add: #12261e; --add-n: #1a4028; --del: #2d1517; --del-n: #542426; --hunk: #161b22;
+  --g: #3fb950; --r: #f85149; --p: #a371f7; --a: #d29922;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--sans); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--bg2); border-radius: 6px; padding: 4px 12px; }
+button:hover { background: var(--bg3); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.dim { color: var(--dim); }
+.grow { flex: 1; }
+
+.top { position: sticky; top: 0; z-index: 10; height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: var(--bg2); border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; font-size: 16px; color: var(--fg); }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--bg); padding: 4px 14px; font-weight: 600; color: var(--dim); }
+.seg button.on { background: var(--accent); color: var(--accent-fg); }
+.sync, .me { font-size: 12.5px; color: var(--dim); white-space: nowrap; }
+.sync button { font-size: 12.5px; padding: 2px 10px; margin-left: 8px; background: var(--bg); }
+
+.tag { display: inline-block; font-size: 11.5px; font-weight: 600; line-height: 20px; padding: 0 8px; border-radius: 999px; white-space: nowrap; }
+.tag.patch { background: var(--patch-bg); color: var(--patch-fg); }
+.tag.committer { background: var(--com-bg); color: var(--com-fg); }
+.tag.you { background: var(--you-bg); color: var(--you-fg); }
+.tag.area { background: var(--area-bg); color: var(--area-fg); font-weight: 500; }
+.tag.agent { background: var(--agent-bg); color: var(--agent-fg); }
+.tags { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.app { display: grid; grid-template-columns: 320px minmax(0, 1fr); }
+.side { position: sticky; top: 48px; height: calc(100vh - 48px); overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 12px 10px 110px; }
+.search { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 6px 10px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--dim); margin: 10px 2px 8px; }
+.filters button { background: var(--bg); color: var(--dim); border-radius: 999px; padding: 1px 10px; font-size: 12px; font-weight: 600; line-height: 20px; }
+.row { display: block; padding: 8px 10px; border-radius: 6px; margin-bottom: 2px; color: var(--fg); }
+.row:hover { background: var(--bg3); text-decoration: none; }
+.row.on { background: var(--bg); box-shadow: inset 3px 0 0 var(--accent); }
+.row b { display: block; font-weight: 600; font-size: 13.5px; line-height: 1.4; }
+.row .s { font-size: 12px; color: var(--dim); margin: 2px 0 6px; }
+.main { min-width: 0; padding: 24px 32px 120px; }
+.screen { display: none; }
+[data-screen="home"] .screen.home, [data-screen="read"] .screen.read, [data-screen="review"] .screen.review, [data-screen="reply"] .screen.reply { display: block; }
+[data-screen="home"] .thread-head { display: none; }
+[data-screen="home"] .row.on { background: none; box-shadow: none; }
+
+/* ---------- home: what you can do here */
+.home { max-width: 900px; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 14px; margin: 26px 0 10px; }
+.resume { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; padding: 10px 14px; background: var(--bg2); }
+.resume b { font-weight: 600; }
+.feat { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; }
+.card { display: flex; gap: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 14px; color: var(--fg); }
+.card:hover { border-color: var(--accent); text-decoration: none; }
+.card b { display: block; font-size: 14.5px; }
+.card p { margin: 2px 0 6px; color: var(--dim); font-size: 13px; }
+.card .try { color: var(--accent); font-size: 13px; font-weight: 600; }
+.th { flex: none; width: 84px; height: 60px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg2); padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+.th i { display: block; height: 5px; border-radius: 3px; background: var(--line); }
+.th i.g { background: var(--g); } .th i.r { background: var(--r); } .th i.p { background: var(--p); } .th i.a { background: var(--a); } .th i.b { background: var(--accent); }
+.th i.box { height: 14px; background: var(--bg); border: 1px solid var(--dim); }
+
+/* ---------- thread head and the three steps */
+.thread-head h1 { overflow-wrap: anywhere; }
+.facts { font-size: 13px; color: var(--dim); margin: 2px 0 8px; }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 16px 0 20px; }
+.steps a { display: flex; gap: 10px; align-items: center; padding: 10px 14px; color: var(--fg); border-left: 1px solid var(--line); background: var(--bg2); }
+.steps a:first-child { border-left: 0; }
+.steps a:hover { text-decoration: none; background: var(--bg3); }
+.steps .num { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--bg3); color: var(--dim); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+.steps b { display: block; line-height: 1.2; }
+.steps small { color: var(--dim); font-size: 12px; }
+[data-screen="read"] .steps a[data-go="read"], [data-screen="review"] .steps a[data-go="review"], [data-screen="reply"] .steps a[data-go="reply"] { background: var(--step); box-shadow: inset 0 -3px 0 var(--accent); }
+[data-screen="read"] .steps a[data-go="read"] .num, [data-screen="review"] .steps a[data-go="review"] .num, [data-screen="reply"] .steps a[data-go="reply"] .num { background: var(--accent); color: var(--accent-fg); }
+.hint { display: flex; gap: 10px; align-items: center; font-size: 13px; padding: 7px 12px; border-radius: 6px; background: var(--step); margin-bottom: 14px; }
+.hint button { border: 0; background: none; color: var(--dim); padding: 0 4px; }
+.next { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; font-size: 13px; color: var(--dim); }
+
+/* ---------- read */
+.mail { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 12px; max-width: 900px; }
+.mh { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 12px; background: var(--bg2); border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; font-size: 13px; }
+.mail pre { margin: 0; padding: 10px 12px; font: 13px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.att { margin: 10px 12px 0; display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; font: 12px var(--mono); background: var(--patch-bg); color: var(--patch-fg); border-radius: 6px; padding: 3px 10px; }
+.att a { font: 600 12.5px var(--sans); color: var(--patch-fg); text-decoration: underline; }
+.gap { font-size: 12.5px; color: var(--dim); text-align: center; border: 1px dashed var(--line); border-radius: 6px; padding: 6px; margin-bottom: 12px; max-width: 900px; }
+
+/* ---------- review */
+.bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 13px; margin-bottom: 12px; }
+.pill { border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; background: var(--bg); }
+.file { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 12px; }
+.fh { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 6px 12px; background: var(--bg2); border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--dim); }
+.fh .path { flex: 1 1 240px; min-width: 0; font: 600 12.5px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+.file.closed .fh { border-bottom: 0; }
+.hunk { font: 12px/1.7 var(--mono); color: var(--dim); background: var(--hunk); padding: 2px 12px; }
+.dl { display: grid; grid-template-columns: 44px 44px minmax(0, 1fr); font: 12.5px/1.6 var(--mono); }
+.dl .n { text-align: right; padding: 0 8px; color: var(--dim); background: var(--bg2); user-select: none; }
+.dl .c { position: relative; padding: 0 10px 0 26px; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.dl.add .c { background: var(--add); } .dl.add .n { background: var(--add-n); }
+.dl.del .c { background: var(--del); } .dl.del .n { background: var(--del-n); }
+.dl.add .c::before { content: "+"; position: absolute; left: 10px; color: var(--dim); }
+.dl.del .c::before { content: "\2212"; position: absolute; left: 10px; color: var(--dim); }
+.ct { margin: 10px 12px 12px 98px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 14px/1.5 var(--sans); max-width: 720px; }
+.cm { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.cm .who { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--dim); margin-bottom: 2px; }
+.cm .who b { color: var(--fg); }
+.cm p { margin: 0; }
+.cf { display: flex; gap: 8px; padding: 8px 12px; }
+.cf input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 4px 10px; }
+
+/* ---------- reply */
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 20px; align-items: start; }
+.picks { border: 1px solid var(--line); border-radius: 6px; }
+.pick { display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.pick:last-child { border-bottom: 0; }
+.pick input { margin-top: 4px; }
+.pick .w { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font: 12px var(--mono); color: var(--dim); margin-bottom: 2px; }
+.cap { font-size: 12.5px; font-weight: 600; color: var(--dim); margin-bottom: 6px; }
+.draft { border: 1px solid var(--line); border-radius: 6px; background: var(--bg2); padding: 12px 14px; font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.draft span[hidden] { display: none; }
+
+.mockbar { position: fixed; left: 0; right: 0; bottom: 12px; z-index: 50; width: fit-content; max-width: calc(100% - 20px); margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; padding: 5px 10px; font-size: 12px; background: var(--bg); border: 1px dashed var(--dim); border-radius: 10px; box-shadow: 0 2px 12px rgba(0, 0, 0, .15); }
+.mockbar b { color: var(--dim); margin: 0 4px; }
+.mockbar button { border: 0; background: none; padding: 3px 9px; color: var(--dim); }
+.mockbar button[aria-pressed="true"] { background: var(--bg3); color: var(--fg); }
+.mockbar i { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
+@media (max-width: 1000px) { .two { grid-template-columns: minmax(0, 1fr); } .ct { margin-left: 12px; } }
+@media (max-width: 800px) { .app { grid-template-columns: minmax(0, 1fr); } .side { display: none; } .main { padding: 16px 16px 130px; } .feat { grid-template-columns: minmax(0, 1fr); } .steps small { display: none; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#" data-go="home">pgthreads</a>
+  <div class="seg"><button class="on">bugs</button><button>hackers</button></div>
+  <span class="grow"></span>
+  <span class="sync">Synced 2h ago<button>Sync</button></span>
+  <span class="me">sam@example.org</span>
+</header>
+
+<div class="app">
+<aside class="side">
+  <input class="search" id="q" type="search" placeholder="Search, or an archive link or bug number">
+  <div class="filters">Show only <button>patch</button><button>committer</button><button>you</button><button>no reply yet</button></div>
+  <div id="rows"></div>
+</aside>
+
+<main class="main">
+
+<!-- ================================================================ home -->
+<section class="screen home">
+  <h1>pgthreads</h1>
+  <div class="dim">Read a bug thread, review its patch, write the reply. Three steps, in that order, on every thread.</div>
+
+  <h2>Pick up where you left off</h2>
+  <div class="resume">
+    <span><b>Wrong result from merge join with NULLS FIRST on a partitioned table</b><br>
+      <span class="dim">You were at step 2, reviewing v3. 2 comments are not in a reply yet.</span></span>
+    <span class="grow"></span>
+    <button class="primary" data-go="review">Continue the review</button>
+  </div>
+
+  <h2>What you can do here</h2>
+  <div class="feat">
+    <a class="card" href="#" data-go="read"><span class="th"><i class="b" style="width:40%"></i><i></i><i style="width:80%"></i><i style="width:55%"></i></span>
+      <span><b>Read a thread like a ticket</b><p>Mails in order, quotes folded, and each mail says which one it answers. Tags show a patch, a committer, and your own mails.</p><span class="try">Open BUG #19981</span></span></a>
+    <a class="card" href="#" data-go="review"><span class="th"><i style="width:70%"></i><i class="r" style="width:60%"></i><i class="g" style="width:85%"></i><i class="p" style="width:45%;margin-left:14px"></i></span>
+      <span><b>Review a patch line by line</b><p>Click a line of the diff and write a comment on it, as you would on a pull request.</p><span class="try">Try it on v3 of #19981</span></span></a>
+    <a class="card" href="#" data-go="review"><span class="th"><i class="r" style="width:75%"></i><i class="g" style="width:75%"></i><i style="width:50%"></i><i class="g" style="width:35%"></i></span>
+      <span><b>See what changed between versions</b><p>When the author posts v3, compare it with v2 and read only the difference.</p><span class="try">Compare v2 and v3</span></span></a>
+    <a class="card" href="#" data-go="review"><span class="th"><i class="a" style="width:35%"></i><i style="width:85%"></i><i style="width:60%"></i><i class="p" style="width:45%;margin-left:14px"></i></span>
+      <span><b>Let your agent review, or write a fix</b><p>Any MCP client can read the thread, comment on the patch or submit one. What it writes shows up next to your comments.</p><span class="try">Copy the command to connect it</span></span></a>
+    <a class="card" href="#" data-go="reply"><span class="th"><i class="b" style="width:45%"></i><i style="width:90%"></i><i class="g" style="width:60%"></i><i style="width:75%"></i></span>
+      <span><b>Turn your comments into a reply</b><p>Pick the comments that should go out and get a mail in the list's style, with the patch lines quoted.</p><span class="try">See the draft for #19981</span></span></a>
+    <a class="card" href="#" data-focus><span class="th"><i class="box"></i><i style="width:60%"></i><i style="width:80%"></i></span>
+      <span><b>Open any older thread</b><p>Paste an archive link or type a bug number into the search box. It does not have to be in the list on the left.</p><span class="try">Go to the search box</span></span></a>
+  </div>
+</section>
+
+<!-- ============================================ thread head, shared by 1-3 -->
+<div class="thread-head">
+  <div class="dim" style="font-size:13px">pgsql-bugs · BUG #19981</div>
+  <h1>Wrong result from merge join with NULLS FIRST on a partitioned table</h1>
+  <div class="facts">Reported by Priya Raman · 9 replies · last mail 18m ago · CommitFest <a href="#">7812</a>, needs review</div>
+  <div class="tags"><span class="tag patch">patch</span><span class="tag committer">committer</span><span class="tag you">you</span><span class="tag area">planner</span></div>
+  <nav class="steps">
+    <a href="#" data-go="read"><span class="num">1</span><span><b>Read</b><small>10 mails</small></span></a>
+    <a href="#" data-go="review"><span class="num">2</span><span><b>Review</b><small>patch v3, 3 files</small></span></a>
+    <a href="#" data-go="reply"><span class="num">3</span><span><b>Reply</b><small>2 comments not in a reply yet</small></span></a>
+  </nav>
+</div>
+
+<!-- ================================================================ read -->
+<section class="screen read">
+  <div class="mail">
+    <div class="mh"><b>Priya Raman</b><span class="dim">reported the bug · 4d ago</span><span class="grow"></span><a href="#" class="dim">#1</a></div>
+<pre>create table m (k int, v text) partition by range (k);
+create table m1 partition of m for values from (0) to (100);
+create table m2 partition of m for values from (100) to (200);
+create index on m (k nulls first);
+...
+select o.k, m.v from o left join m on o.k = m.k
+  order by o.k nulls first;
+
+The row for k = 150 comes back with v = NULL.  With
+enable_mergejoin = off it has v = 'x', as it should.</pre>
+  </div>
+  <div class="mail">
+    <div class="mh"><b>Marta Kowalczyk</b><span class="tag committer">committer</span><span class="dim">4d ago · answers #1</span><span class="grow"></span><a href="#" class="dim">#2</a></div>
+<pre>Reproduced on master.  For a backward scan we take the NULLS
+position straight from the index instead of flipping it, so the
+two inputs of the merge join disagree on where the NULLs go.</pre>
+  </div>
+  <div class="gap">Mails #3 to #8 are left out of this mock</div>
+  <div class="mail">
+    <div class="mh"><b>Daniel Okafor</b><span class="dim">2h ago · answers #8</span><span class="grow"></span><a href="#" class="dim">#9</a></div>
+    <div class="att">v3-0001-Flip-nulls_first-for-backward-index-scans.patch <a href="#" data-go="review">Review</a></div>
+<pre>v2 still gets a DESC NULLS LAST index wrong.  Attached is v3,
+which takes both from the scan direction.</pre>
+  </div>
+  <div class="mail">
+    <div class="mh"><b>Marta Kowalczyk</b><span class="tag committer">committer</span><span class="dim">18m ago · answers #9</span><span class="grow"></span><a href="#" class="dim">#10</a></div>
+<pre>Thanks, v3 looks right to me.  I'd like the test to cover a
+plain DESC index too.</pre>
+  </div>
+  <div class="next">That is the whole thread. <button class="primary" data-go="review">Next: review patch v3</button></div>
+</section>
+
+<!-- ============================================================== review -->
+<section class="screen review">
+  <div class="bar">
+    <span class="pill">v3 &#9662;</span>
+    <span class="dim">from Daniel Okafor, 2h ago · 3 files, +42 &minus;1</span>
+    <button>Compare with v2</button>
+    <span class="grow"></span>
+    <button>Ask your agent to review</button>
+  </div>
+  <div class="hint"><span class="grow"><b>Click a line to comment on it.</b> Your comments wait here until you put them in a reply at step 3.</span><button data-hide title="Hide this">&#10005;</button></div>
+  <div class="file">
+    <div class="fh"><span class="path">src/backend/optimizer/path/pathkeys.c</span><span>+9 &minus;1 · 2 comments</span></div>
+    <div class="hunk">@@ -742,9 +742,17 @@ build_index_pathkeys(PlannerInfo *root,</div>
+    <div class="dl"><span class="n">743</span><span class="n">743</span><span class="c">&#9;&#9;&#9;break;</span></div>
+    <div class="dl"><span class="n">744</span><span class="n">744</span><span class="c"> </span></div>
+    <div class="dl del"><span class="n">745</span><span class="n"></span><span class="c">&#9;&#9;nulls_first = index-&gt;nulls_first[i];</span></div>
+    <div class="dl add"><span class="n"></span><span class="n">745</span><span class="c">&#9;&#9;/*</span></div>
+    <div class="dl add"><span class="n"></span><span class="n">746</span><span class="c">&#9;&#9; * A backward scan returns NULLs at the other end, so the</span></div>
+    <div class="dl add"><span class="n"></span><span class="n">747</span><span class="c">&#9;&#9; * postion has to flip together with the direction.</span></div>
+    <div class="ct"><div class="cm"><div class="who"><b>Sam Rivera</b><span class="tag you">you</span><span>1h ago · not in a reply yet</span></div><p>Typo, s/postion/position/.</p></div></div>
+    <div class="dl add"><span class="n"></span><span class="n">748</span><span class="c">&#9;&#9; */</span></div>
+    <div class="dl add"><span class="n"></span><span class="n">749</span><span class="c">&#9;&#9;if (ScanDirectionIsBackward(scandir))</span></div>
+    <div class="ct">
+      <div class="cm"><div class="who"><b>Sam Rivera</b><span class="tag you">you</span><span>2h ago · not in a reply yet</span></div>
+        <p>Is reverse_sort flipped a few lines up as well? If so a DESC index gets flipped twice.</p></div>
+      <div class="cm"><div class="who"><b>claude</b><span class="tag agent">agent</span><span>1h ago</span></div>
+        <p>reverse_sort is flipped at line 738 from the same test, so the two stay in step.</p></div>
+      <div class="cf"><input type="text" placeholder="Reply" aria-label="Reply"><button>Reply</button><button>Resolve</button></div>
+    </div>
+    <div class="dl add"><span class="n"></span><span class="n">750</span><span class="c">&#9;&#9;&#9;nulls_first = !index-&gt;nulls_first[i];</span></div>
+    <div class="dl add"><span class="n"></span><span class="n">751</span><span class="c">&#9;&#9;else</span></div>
+    <div class="dl add"><span class="n"></span><span class="n">752</span><span class="c">&#9;&#9;&#9;nulls_first = index-&gt;nulls_first[i];</span></div>
+  </div>
+  <div class="file closed"><div class="fh"><span class="path">src/test/regress/sql/partition_join.sql</span><span>+12</span></div></div>
+  <div class="file closed"><div class="fh"><span class="path">src/test/regress/expected/partition_join.out</span><span>+21</span></div></div>
+  <div class="next">You have 2 comments that are not in a reply yet. <button class="primary" data-go="reply">Next: write the reply</button></div>
+</section>
+
+<!-- =============================================================== reply -->
+<section class="screen reply">
+  <div class="hint"><span class="grow"><b>Tick the comments that should go out.</b> The mail on the right follows your choice. When your mail shows up on the list, these comments are marked as sent.</span><button data-hide title="Hide this">&#10005;</button></div>
+  <div class="two">
+    <div>
+      <div class="cap">Your comments on v3</div>
+      <div class="picks">
+        <label class="pick"><input type="checkbox" data-k="k1" checked><span><span class="w">pathkeys.c:749<span class="tag you">you</span></span>Is reverse_sort flipped a few lines up as well? If so a DESC index gets flipped twice.</span></label>
+        <label class="pick"><input type="checkbox" data-k="k2"><span><span class="w">pathkeys.c:749<span class="tag agent">agent</span></span>reverse_sort is flipped at line 738 from the same test, so the two stay in step.</span></label>
+        <label class="pick"><input type="checkbox" data-k="k3" checked><span><span class="w">pathkeys.c:747<span class="tag you">you</span></span>Typo, s/postion/position/.</span></label>
+      </div>
+    </div>
+    <div>
+      <div class="bar" style="margin-bottom:6px"><span class="cap" style="margin:0">The reply, as it would go to pgsql-bugs</span><span class="grow"></span><button class="primary">Copy</button></div>
+<pre class="draft">Subject: Re: BUG #19981: Wrong result from merge join with NULLS
+ FIRST on a partitioned table
+
+On Sat, Dec 5, 2026, Daniel Okafor wrote:
+&gt; Attached is v3, which takes both from the scan direction.
+
+Thanks for v3.
+<span data-k="k3">
+&gt; +		 * postion has to flip together with the direction.
+
+Typo, s/postion/position/.
+</span><span data-k="k1">
+&gt; +		if (ScanDirectionIsBackward(scandir))
+
+Is reverse_sort flipped a few lines up as well?  If so a DESC
+index gets flipped twice.
+</span><span data-k="k2" hidden>
+reverse_sort is flipped at line 738 from the same test, so the
+two stay in step.
+</span>
+Thanks,
+Sam</pre>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+
+<div class="mockbar">
+  <b>mock</b>
+  <button data-go="home">Home</button><button data-go="read">1 Read</button><button data-go="review">2 Review</button><button data-go="reply">3 Reply</button>
+  <i></i>
+  <button data-theme-set="auto">Auto</button><button data-theme-set="light">Light</button><button data-theme-set="dark">Dark</button>
+</div>
+
+<script>
+(function () {
+  var T = [
+    { n: 19981, t: 'Wrong result from merge join with NULLS FIRST on a partitioned table', re: 9, ago: '18m', p: 1, c: 1, y: 1, a: 'planner', x: '2 comments not in a reply yet' },
+    { n: 19979, t: 'DETACH PARTITION CONCURRENTLY leaves an orphan check constraint', re: 2, ago: '2h', p: 1, a: 'partitioning' },
+    { n: 19978, t: 'pg_dump fails on a view with a whole-row reference to a dropped column', re: 0, ago: '3h', a: 'pg_dump' },
+    { n: 18754, t: 'Logical replication cannot restart if the client sent a CopyDone', re: 9, ago: '3h', p: 1, c: 1, a: 'replication' },
+    { n: 19926, t: 'Incorrect join selectivity for <> with NULLs', re: 3, ago: '22h', p: 1, y: 1, a: 'planner', x: 'CommitFest 7800, needs review' },
+    { n: 19970, t: 'Standby crashes replaying XLOG_DBASE_CREATE_FILE_COPY after a restart', re: 6, ago: '1d', p: 1, c: 1, a: 'recovery', x: 'commit c0b8b3f, back-patched to 14' },
+    { n: 19968, t: 'psql \\d+ shows the wrong storage for a domain over an array', re: 0, ago: '1d', a: 'psql' },
+    { n: 19961, t: 'could not open relation with OID after REINDEX CONCURRENTLY', re: 14, ago: '3d', c: 1, y: 1, a: 'indexes' }
+  ];
+  var root = document.documentElement;
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  document.getElementById('rows').innerHTML = T.map(function (r, i) {
+    return '<a class="row' + (i === 0 ? ' on' : '') + '" href="#" data-go="read"><b>' + esc(r.t) + '</b><div class="s">#' + r.n + ' · ' +
+      (r.re ? r.re + ' replies' : 'no replies yet') + ' · ' + r.ago + ' ago' + (r.x ? ' · ' + esc(r.x) : '') + '</div><span class="tags">' +
+      (r.p ? '<span class="tag patch">patch</span>' : '') + (r.c ? '<span class="tag committer">committer</span>' : '') +
+      (r.y ? '<span class="tag you">you</span>' : '') + (r.a ? '<span class="tag area">' + esc(r.a) + '</span>' : '') + '</span></a>';
+  }).join('');
+  function mark() {
+    document.querySelectorAll('.mockbar [data-go]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.go === root.dataset.screen)); });
+    document.querySelectorAll('[data-theme-set]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeSet === (root.dataset.theme || 'auto'))); });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-go], [data-theme-set], [data-hide], [data-focus], a[href="#"]');
+    if (!b) return;
+    e.preventDefault();
+    if (b.dataset.go) { root.dataset.screen = b.dataset.go; window.scrollTo(0, 0); }
+    else if (b.dataset.themeSet) { if (b.dataset.themeSet === 'auto') delete root.dataset.theme; else root.dataset.theme = b.dataset.themeSet; }
+    else if (b.hasAttribute('data-hide')) b.closest('.hint').remove();
+    else if (b.hasAttribute('data-focus')) document.getElementById('q').focus();
+    mark();
+  });
+  document.addEventListener('change', function (e) {
+    var k = e.target.dataset && e.target.dataset.k;
+    if (k) document.querySelector('.draft [data-k="' + k + '"]').hidden = !e.target.checked;
+  });
+  mark();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2393 @@
+<!doctype html>
+<html lang="en">
+ <head>
+  <title>PostgreSQL: PostgreSQL Mailing Lists: pgsql-bugs since 2026-11-25 00:00</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <meta http-equiv="Content-Type" content="text/xhtml; charset=utf-8" />
+   
+  <meta name="theme-color" content="#336791"/>
+  <meta name="copyright" content="The PostgreSQL Global Development Group" />
+  <link href="/media-archives/css/fontawesome.css?3a12eda8" rel="stylesheet">
+  <link rel="stylesheet" href="/media-archives/css/bootstrap.min.css?3a12eda8">
+  <link rel="shortcut icon" href="/favicon.ico" />
+  
+  <link rel="stylesheet" type="text/css" href="/dyncss/base.css?3a12eda8">
+  <meta name="robots" content="noindex" />
+  </head>
+  <body>
+    <div class="container-fluid">
+      <div class="row justify-content-md-center">
+        <div class="col">
+          <!-- Header -->
+          <nav class="navbar navbar-expand-lg navbar-light bg-light">
+            <a class="navbar-brand p-0" href="/">
+              <img class="logo" src="/media-archives/img/about/press/elephant.png" alt="PostgreSQL Elephant Logo">
+            </a>
+            <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#pgNavbar" aria-controls="pgNavbar" aria-expanded="false" aria-label="Toggle navigation">
+              <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="pgNavbar">
+              <ul class="navbar-nav mr-auto">
+                <li class="nav-item p-2"><a href="/" title="Home">Home</a></li>
+                <li class="nav-item p-2"><a href="/about/" title="About">About</a></li>
+                <li class="nav-item p-2"><a href="/download/" title="Download">Download</a></li>
+                <li class="nav-item p-2"><a href="/docs/" title="Documentation">Documentation</a></li>
+                <li class="nav-item p-2"><a href="/community/" title="Community">Community</a></li>
+                <li class="nav-item p-2"><a href="/developer/" title="Developers">Developers</a></li>
+                <li class="nav-item p-2"><a href="/support/" title="Support">Support</a></li>
+                <li class="nav-item p-2"><a href="/about/donate/" title="Donate">Donate</a></li>
+                <li class="nav-item p-2"><a href="/account/" title="Your account">Your account</a></li>
+              </ul>
+             <form role="search" method="get" action="https://www.postgresql.org/search/">
+               <div class="input-group">
+                 <input id="q" name="q" type="text" size="20" maxlength="255" accesskey="s"  class="form-control" placeholder="Search for...">
+                 <span class="input-group-btn">
+                   <button class="btn btn-default" type="submit"><i class="fas fa-search"></i></button>
+                 </span>
+               </div><!-- /input-group -->
+             </form>
+            </div>
+          </nav>
+        </div>
+      </div>
+      
+    </div>
+    
+<div class="container-fluid margin archive">
+  <div class="row">
+    <div class="col-lg-2">
+      <div id="pgSideWrap">
+       <div id="pgSideNav">
+         <h2>Quick Links</h2>
+         <ul>
+            <li><a href="/community/">Community</a></li>
+            <li><a href="/community/contributors/">Contributors</a></li>
+            <li><a href="/list/">Mailing Lists</a></li>
+            <li><a href="/community/irc/">IRC</a></li>
+            
+            <li><a href="/community/user-groups/">Local User Groups</a></li>
+            <li><a href="/about/events/">Events</a></li>
+            <li class="last-child"><a href="/community/international/">International Sites</a></li>
+         </ul>
+       </div>
+      </div> <!-- pgSideWrap -->
+    </div>
+    <div class="col-lg-10">
+      <div id="pgContentWrap">
+        
+<h1>pgsql-bugs since 2026-11-25 00:00 <i class="far fa-envelope"></i></h1>
+<p>If you find a bug, please use the <a href="http://www.postgresql.org/support/submitbug">bug reporting form</a>.</p>
+
+<h3>Search the Archives</h3>
+
+<form method="get" action="https://www.postgresql.org/search/">
+  <input type="hidden" name="m" value="1">
+   <input type="hidden" name="ln" value="pgsql-bugs"/>
+  <div class="row">
+    <div class="col-lg-6">
+      <div class="input-group">
+        <input type="text" name="q" value="" class="form-control" placeholder="Search the archives for ...">
+        <span class="input-group-btn">
+          <button class="btn btn-default" type="submit">
+            <i class="fas fa-search"></i>
+          </button>
+        </span>
+      </div><!-- /input-group -->
+      <div class="input-group">
+        <small class="form-text text-muted">(enter a message-id to go directly to that message)</small>
+      </div>
+      <div class="input-group">
+        <a href="https://www.postgresql.org/search/?m=1&amp;ln=pgsql-bugs">Advanced Search</a>
+      </div>
+    </div><!-- /.col-lg-6 -->
+  </div><!-- /.row -->
+</form>
+
+
+
+<h3>Browse Archives</h3>
+
+<a href="/list/pgsql-bugs/before/202611250000" rel="nofollow">Prev</a>
+
+|
+
+<a href="/list/pgsql-bugs/since/202612010000" rel="nofollow">Next</a>
+
+
+
+
+
+
+
+  
+    
+    <h2>Nov. 25, 2026</h2>
+    <table class="table table-striped table-sm thread-list">
+      <thead>
+        <tr>
+          <th scope="col" style="width: 70%;">Thread</th>
+          <th scope="col" style="width: 25%;">Author</th>
+          <th scope="col" style="width: 5%;">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/f31a1c75-10e6-4bc6-b812-88ab95f4310f%40gmail.com">Re: Inactive physical replication slot can bypass
+ synchronized_standby_slots confirmation</a>
+    </th>
+    <td>Zhijie Hou</td>
+    <td>02:28</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/OS7PR01MB1831792ED3C1C38CFB897B762F5432%40OS7PR01MB18317.jpnprd01.prod.outlook.com">RE: BUG #18754: Logical replication cannot restart if client sent a
+ copyDone</a>
+    </th>
+    <td>Hayato Kuroda (Fujitsu)</td>
+    <td>04:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAJpy0uDeR%3DQ7g_WQ_uZc8Gdnk9aGCOdruGv84Y-r6v_D4PykpA%40mail.gmail.com">Re: Inactive physical replication slot can bypass synchronized_standby_slots
+ confirmation</a>
+    </th>
+    <td>shveta malik</td>
+    <td>04:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awZs-IBwX9PZdkIX%40paquier.xyz">Re: BUG #18754: Logical replication cannot restart if client sent a
+ copyDone</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>05:07</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awZ5s_7yQNepf0S8%40paquier.xyz">Re: BUG #19890: pg_receivewal advances past a truncated LZ4 WAL
+ segment</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>06:01</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19937-59d2a563ceecb0ab%40postgresql.org">BUG #19937: Assertion failure (SIGABRT) in GiST KNN scan (computeDistance) on box with NaN coordinate</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>06:14</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19938-fbb30b17957430dd%40postgresql.org">BUG #19938: BRIN index on box silently drops ordinary matching rows when a NaN box shares the same page range</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>06:40</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19939-1bc5bfcb8f10197a%40postgresql.org">BUG #19939: In a read-only transaction, a plain SELECT ... INTO is refused, but the same statement under EXPLAIN</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>07:39</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHGQGwF%3DyZdHvy%3DU6wVOm0rH%3Dm%2BsJEKyCYnuKAvyODinFAAPOg%40mail.gmail.com">Re: Lost walsender wakeup stalls synchronous commits until the
+ standby&#x27;s next reply (16+)</a>
+    </th>
+    <td>Fujii Masao</td>
+    <td>07:47</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/20261125.173006.864309580335348003.horikyota.ntt%40gmail.com">Re: BUG #19897: Recovery fails after &quot;LOG: consistent recovery
+ state reached&quot; &#x1f4ce;</a>
+    </th>
+    <td>Kyotaro Horiguchi</td>
+    <td>08:30</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CABPTF7ViXw4yPq9hJaM1UqPbH9GJSeRYeT1k_11Bx5iGQvAn4Q%40mail.gmail.com">Re: Lost walsender wakeup stalls synchronous commits until the
+ standby&#x27;s next reply (16+)</a>
+    </th>
+    <td>Xuneng Zhou</td>
+    <td>09:13</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19940-442688f07f073fd6%40postgresql.org">BUG #19940: Permanent partitioned table silently dropped on DISCARD TEMP when partition key uses temp row type</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>09:22</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awah4KHe8lDGiys9%40alvherre.pgsql">Re: BUG #19932: `repack (concurrently)` does not work in `psql` with
+ `AUTOCOMMIT` set to `off`</a>
+    </th>
+    <td>Álvaro Herrera</td>
+    <td>09:43</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awWPVOLrRmvWlLOh%40alvherre.pgsql">Re: vacuumlo can delete large objects referenced only by FORCE
+ RLS-hidden rows</a>
+    </th>
+    <td>Álvaro Herrera</td>
+    <td>09:45</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19941-cb6bf76c6239186f%40postgresql.org">BUG #19941: Acknowledged INSERT lost after a simple Query inside an extended-protocol batch (XX000)</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>10:30</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFM8FyuoTpc0Yy3GoZU3Ce0TP-H2yq45PAL%3Dr-ki2hmzAg%40mail.gmail.com">Re: BUG #19897: Recovery fails after &quot;LOG: consistent recovery state reached&quot;</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>11:32</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19942-267f90afad1dc4e1%40postgresql.org">BUG #19942: SIGSEGV crash (and wrong results) in MERGE ... RETURNING WITH (OLD/NEW) with VIRTUAL generated colum</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>11:49</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19943-c37621461e0d3e59%40postgresql.org">BUG #19943: Wrong results under partition with CHECK/NOT NULL on overridden VIRTUAL generated columns</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>12:00</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19944-47f104b3e68ebb40%40postgresql.org">BUG #19944: Memoize caches volatile LATERAL scans across RTE_FUNCTION and RTE_VALUES, returning wrong results</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>12:14</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/3c8f821f1a210dd19dd16e4370077364%40stjohn.se">Re: Timing issue in pg_basebackup &#x1f4ce;</a>
+    </th>
+    <td>Jesper St John</td>
+    <td>14:33</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19945-90b350dba6050df2%40postgresql.org">BUG #19945: Partitionwise join omits lateral dependency from Memoize cache key</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>16:27</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19946-28f34d0807ee8535%40postgresql.org">BUG #19946: Caught foreign-key violations retain RI fast-path memory until transaction end</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>17:18</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19947-518c4b68bb521e75%40postgresql.org">BUG #19947: Rules see parent generated expression instead of routed partition&#x27;s expression</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>17:22</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19948-d4e824bbcd8c4fee%40postgresql.org">BUG #19948: Unqualified prefix &lt;= operator is rejected despite being first in search_path</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>17:26</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/VI0P193MB31117074CABE29E81F066EB3BF432%40VI0P193MB3111.EURP193.PROD.OUTLOOK.COM">Re: BUG #18754: Logical replication cannot restart if client sent a
+ copyDone</a>
+    </th>
+    <td>Kacper Kuras</td>
+    <td>17:27</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19949-96d2cda049b9f558%40postgresql.org">BUG #19949: pg_partition_tree() returns dropped partition from cached OID list</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>17:30</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19950-6fa401d3ca2abf26%40postgresql.org">BUG #19950: pg_terminate_backend rejects a positive bigint timeout as negative</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>17:34</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19951-00a787789853f03c%40postgresql.org">BUG #19951: levenshtein_less_equal returns 0 when exact distance is 1 with a negative cost</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>17:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19952-0ef0a4ab62beb6b5%40postgresql.org">BUG #19952: psql \d+ omits nondefault replica identity for partitioned tables</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>17:42</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19953-1b7093dad1f8093f%40postgresql.org">BUG #19953: pg_stat_io exposes impossible rows for io worker backends</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>17:46</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPhxnhH27CtUBEWB8cdjO7%3DTgGTQkzMGq_QQmx23gs3hng%40mail.gmail.com">Re: BUG #19942: SIGSEGV crash (and wrong results) in MERGE ...
+ RETURNING WITH (OLD/NEW) with VIRTUAL generated colum</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>18:07</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/1303395.1795631390%40sss.pgh.pa.us">Re: BUG #19948: Unqualified prefix &lt;= operator is rejected despite being first in search_path</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>18:29</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/1304396.1795632391%40sss.pgh.pa.us">Re: BUG #19935: comparing timestamps milliseocnds = microseconds</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>18:46</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAP53Pkz_iVRfQNDqCyBVDCmSrthOTMoZaV7PkmuermT-UssP2w%40mail.gmail.com">Re: BUG #19939: In a read-only transaction, a plain SELECT ... INTO
+ is refused, but the same statement under EXPLAIN</a>
+    </th>
+    <td>Lukas Fittl</td>
+    <td>19:43</td>
+  </tr>
+  
+
+  
+    
+        </tbody>
+      </table>
+    
+    <h2>Nov. 26, 2026</h2>
+    <table class="table table-striped table-sm thread-list">
+      <thead>
+        <tr>
+          <th scope="col" style="width: 70%;">Thread</th>
+          <th scope="col" style="width: 25%;">Author</th>
+          <th scope="col" style="width: 5%;">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHewXNnMYujEt0DU1PWrPLEiEUoF%3DreTfphvpwLwV_zy%2BWChzA%40mail.gmail.com">Re: BUG #19942: SIGSEGV crash (and wrong results) in MERGE ...
+ RETURNING WITH (OLD/NEW) with VIRTUAL generated colum</a>
+    </th>
+    <td>Tender Wang</td>
+    <td>00:52</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHewXN%3DaDgPDaszKsOk9mOedj_uRqHqO3mJvcdtKAX4sUfxCeg%40mail.gmail.com">Re: BUG #19942: SIGSEGV crash (and wrong results) in MERGE ...
+ RETURNING WITH (OLD/NEW) with VIRTUAL generated colum &#x1f4ce;</a>
+    </th>
+    <td>Tender Wang</td>
+    <td>02:06</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/OS7PR01MB1831728B6B2F4F27016FC7E2EF5422%40OS7PR01MB18317.jpnprd01.prod.outlook.com">RE: BUG #19950: pg_terminate_backend rejects a positive bigint
+ timeout as negative &#x1f4ce;</a>
+    </th>
+    <td>Hayato Kuroda (Fujitsu)</td>
+    <td>02:21</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHewXN%3DhGV328tJA6ju%2BigkJCGnHvX9Kw1UUWZ7_KM9UkTa0FQ%40mail.gmail.com">Re: BUG #19929: RETURNING OLD/NEW: segfault when used only inside a
+ hashed subplan &#x1f4ce;</a>
+    </th>
+    <td>Tender Wang</td>
+    <td>03:56</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAApHDvpyp-6tL8wX1vn-4xYKtRan266eE5CXBYefFdi%2BUvKnaw%40mail.gmail.com">Re: BUG #19950: pg_terminate_backend rejects a positive bigint
+ timeout as negative</a>
+    </th>
+    <td>David Rowley</td>
+    <td>04:18</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAJoZ81vRBEcgmR0n98AFdEWa0DuG_%2BunWo-x8RJWv_hvdRwd_Q%40mail.gmail.com">Re: Lost walsender wakeup stalls synchronous commits until the
+ standby&#x27;s next reply (16+) &#x1f4ce;</a>
+    </th>
+    <td>Rajesh Kumar Thandapani</td>
+    <td>04:20</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CANWCAZZAu5v4eTwJ9QbGj0TE2JzpV%2B7FgwWYHCiOifG6%3DtTyJQ%40mail.gmail.com">Re: SP-GiST quad_point_ops KNN scan can omit a closer point</a>
+    </th>
+    <td>John Naylor</td>
+    <td>05:13</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/95b9e618-55ce-4d02-bb98-9f1c8244c7eb%40gmail.com">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance</a>
+    </th>
+    <td>Alexander Lakhin</td>
+    <td>07:00</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZC8v48CXiOxYx-gE%2BjGQs4qO3rKXjMVJVswhDqy9Ny6LQ%40mail.gmail.com">Re: BUG #19890: pg_receivewal advances past a truncated LZ4 WAL segment</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>07:15</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CABPTF7VpAXFkiCp3Fjh2uWMY4JMjK_HS_6o1iO0sxprvnSagDg%40mail.gmail.com">Re: Lost walsender wakeup stalls synchronous commits until the
+ standby&#x27;s next reply (16+)</a>
+    </th>
+    <td>Xuneng Zhou</td>
+    <td>07:51</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGN6XQAbPmgjxRBc_WDQ9%2BGb8uzCLQ2N%3DvV2-gfVUxrW6Sz8sA%40mail.gmail.com">Re: BUG #19939: In a read-only transaction, a plain SELECT ... INTO
+ is refused, but the same statement under EXPLAIN</a>
+    </th>
+    <td>Daniel Pedersen</td>
+    <td>08:11</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/95511e31-1bb3-46f2-8e04-e575e71c0a75%40iki.fi">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance</a>
+    </th>
+    <td>Heikki Linnakangas</td>
+    <td>09:32</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZBXeT57X8KS0wDWUDjowPyAoiOFdYA8XonHC4JVqUHZ5g%40mail.gmail.com">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance &#x1f4ce;</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>09:53</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZBHkcODSh5EkbXXKSre2Fwcw0LNM%2BmG4ftOmiQNH6eQYw%40mail.gmail.com">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>09:59</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZBBQngHopmSnOJ589EKOQPehFaoJD%2B7eG%3DtJ5_jN-aOqQ%40mail.gmail.com">btree_gist: &lt;-&gt; fails on same-sign infinite intervals &#x1f4ce;</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>10:11</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAJRV7SOgKN9LCRZsLYYi5JU%2B14YRCHq%3Di8_aG%3Ds3EiJwoSUN3Q%40mail.gmail.com">Re: reltuples kept decreasing with each autovacuum run Re: BUG #18773 &#x1f4ce;</a>
+    </th>
+    <td>Shuntian Jiao</td>
+    <td>10:26</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAFC%2Bb6pwsDFqdu2bKAouFd%3DYhzd4jNee4qQcTEr_Byyewsx62Q%40mail.gmail.com">Re: BUG #19952: psql \d+ omits nondefault replica identity for
+ partitioned tables &#x1f4ce;</a>
+    </th>
+    <td>Srinath Reddy Sadipiralla</td>
+    <td>11:33</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/519007dd-c7ad-476a-af7a-2d4e83419828%40iki.fi">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance</a>
+    </th>
+    <td>Heikki Linnakangas</td>
+    <td>11:50</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awglSSF71Zz9wDAv%40alvherre.pgsql">Re: reltuples kept decreasing with each autovacuum run Re: BUG #18773</a>
+    </th>
+    <td>Álvaro Herrera</td>
+    <td>12:35</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awgoVfTgjM6eWtrE%40alvherre.pgsql">Re: reltuples kept decreasing with each autovacuum run Re: BUG #18773</a>
+    </th>
+    <td>Álvaro Herrera</td>
+    <td>12:45</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awgq2Rih_F_2AvRJ%40alvherre.pgsql">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance</a>
+    </th>
+    <td>Alvaro Herrera</td>
+    <td>12:56</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHewXN%3DK96NLn7T5ddWbh0vEhxjf%2BZ-LiDv8VwCrwjL%3DK_h9cw%40mail.gmail.com">Re: BUG #19929: RETURNING OLD/NEW: segfault when used only inside a
+ hashed subplan</a>
+    </th>
+    <td>Tender Wang</td>
+    <td>14:17</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAEZATCV_yBGZEpNzdetcKmCh8%2BDESxGmvKyXUcVs58rAK7yaRQ%40mail.gmail.com">Re: BUG #19942: SIGSEGV crash (and wrong results) in MERGE ...
+ RETURNING WITH (OLD/NEW) with VIRTUAL generated colum &#x1f4ce;</a>
+    </th>
+    <td>Dean Rasheed</td>
+    <td>14:43</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHGQGwHT79_FbKdHk1K3OPVvV5vKbNf8ekGotXdLjRXvhvWqtw%40mail.gmail.com">Re: Lost walsender wakeup stalls synchronous commits until the
+ standby&#x27;s next reply (16+)</a>
+    </th>
+    <td>Fujii Masao</td>
+    <td>14:59</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAJRV7SOfRNnLBxnn0v2mHft6yJ3QFRDJdSyphj8qTu%3DfaVYsjw%40mail.gmail.com">Re: reltuples kept decreasing with each autovacuum run Re: BUG #18773</a>
+    </th>
+    <td>Shuntian Jiao</td>
+    <td>15:15</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAFjuD9fDtn9wSkzJAHYH%2B1kjcOVVL0fCeMp-V7rYcyzLdwBF9g%40mail.gmail.com">Re: BUG #19863: Adding a partition hides a row in a DEFAULT
+ subpartition with reordered columns &#x1f4ce;</a>
+    </th>
+    <td>Narayanan Venkateswaran</td>
+    <td>15:15</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/6b085be3.ec2c7a27.78c2c.aaa2%40mx.google.com">Re: BUG #19688: pg_dump --schema scans all sequences in PostgreSQL 18, causing severe performance regression</a>
+    </th>
+    <td>Diego</td>
+    <td>16:18</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awhODEifwGhx5cPZ%40alvherre.pgsql">Re: reltuples kept decreasing with each autovacuum run Re: BUG #18773</a>
+    </th>
+    <td>Álvaro Herrera</td>
+    <td>17:18</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awh4ViI3D411dgQx%40alvherre.pgsql">Re: BUG #19723: CREATE INDEX racing with ALTER INDEX ATTACH
+ PARTITION triggers unexpected internal error &#x1f4ce;</a>
+    </th>
+    <td>Álvaro Herrera</td>
+    <td>18:31</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqQEdbr0G0TBkGm9OdNp9RBnefDvQhtH-6fK%3DuKXz8FFCA%40mail.gmail.com">Re: BUG #17545: Incorrect selectivity for IS NOT DISTINCT FROM and NULLs</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>18:41</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/1770975.1795719372%40sss.pgh.pa.us">Re: BUG #17545: Incorrect selectivity for IS NOT DISTINCT FROM and NULLs</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>18:56</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAFjuD9cYx6t4qchPT1-Tzkggqs_6bLssqTvzqgkb3PXU3T%3D8ng%40mail.gmail.com">Re: BUG #19737: Empty `JSON_OBJECT` cannot use documented `ON NULL`
+ or unique-key clauses &#x1f4ce;</a>
+    </th>
+    <td>Narayanan Venkateswaran</td>
+    <td>19:23</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPih8J0AYMLdBZ7Y-8Q4Q3E2NxEZzwb%2Bwh2jD-rfNKGSOw%40mail.gmail.com">Re: BUG #19942: SIGSEGV crash (and wrong results) in MERGE ...
+ RETURNING WITH (OLD/NEW) with VIRTUAL generated colum</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>20:14</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqSRz-9hmS4v56_mDHxYEpPoh%2B6EahyMH0P-yu%2BgyqiZMA%40mail.gmail.com">Re: BUG #19873: planner silently drops the second ORDER BY sort key
+ when both keys reference the same expression und &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>20:16</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/1874583.1795724759%40sss.pgh.pa.us">Re: BUG #19873: planner silently drops the second ORDER BY sort key when both keys reference the same expression und</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>20:25</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/1940489.1795727928%40sss.pgh.pa.us">Re: btree_gist: &lt;-&gt; fails on same-sign infinite intervals</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>21:18</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZCxvaNk7X1_JCzsXzFBzJhLkwgX7cVSyDq4OrX51g1zVw%40mail.gmail.com">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance &#x1f4ce;</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>21:22</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZCr7uuu%2BWX6T-Oi98zjBnxTRHmoSFbGtGxmBFNkiZ%3DBRg%40mail.gmail.com">Re: BUG #19890: pg_receivewal advances past a truncated LZ4 WAL segment &#x1f4ce;</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>21:23</td>
+  </tr>
+  
+
+  
+    
+        </tbody>
+      </table>
+    
+    <h2>Nov. 27, 2026</h2>
+    <table class="table table-striped table-sm thread-list">
+      <thead>
+        <tr>
+          <th scope="col" style="width: 70%;">Thread</th>
+          <th scope="col" style="width: 25%;">Author</th>
+          <th scope="col" style="width: 5%;">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BUSo9pd2ZvHQQaVxH_XbEQmZJdFbuwZs9w%3DX4zJc9dEBp4LPw%40mail.gmail.com">PostgreSQL 17.11: SIGSEGV in dsa_free after &quot;could not resize shared
+ memory segment ... No space left on device&quot;</a>
+    </th>
+    <td>Dat Tran</td>
+    <td>04:36</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/tencent_1289B06F794B136AAF461978FA36685AA007%40qq.com">Re: BUG #17545: Incorrect selectivity for IS NOT DISTINCT FROM and NULLs</a>
+    </th>
+    <td>ZizhuanLiu X-MAN</td>
+    <td>05:17</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHewXNmiB_nuTzbnWMBWkLX0WH52LVOgrqr0yDbGDPC13b26-A%40mail.gmail.com">Re: BUG #19942: SIGSEGV crash (and wrong results) in MERGE ...
+ RETURNING WITH (OLD/NEW) with VIRTUAL generated colum</a>
+    </th>
+    <td>Tender Wang</td>
+    <td>06:10</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAH5HC95tnqDA%2BFmz9-beCc61ZtSmrv9dT%3DBL6Kx3f9t1bCzvFQ%40mail.gmail.com">Re: BUG #19931: postgres_fdw: FOR UPDATE over a pushed-down join
+ ignores a pseudoconstant qual &#x1f4ce;</a>
+    </th>
+    <td>Nitin Motiani</td>
+    <td>07:16</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAH5HC95KmG1abCbAi7PCpzb3noUMan3OM%2BfZ54f6iC6kuGwJNA%40mail.gmail.com">Re: BUG #19737: Empty `JSON_OBJECT` cannot use documented `ON NULL`
+ or unique-key clauses</a>
+    </th>
+    <td>Nitin Motiani</td>
+    <td>07:18</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPjp%2BV2V6OGyAbv5sVp7GqAAub-6xdHgnsMp%2BfK9O2G_Ag%40mail.gmail.com">Re: BUG #19931: postgres_fdw: FOR UPDATE over a pushed-down join
+ ignores a pseudoconstant qual</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>08:32</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/OS7PR01MB18317FB66BF2DFD1DC93F526FF5412%40OS7PR01MB18317.jpnprd01.prod.outlook.com">RE: BUG #19892: Logical replication skips UPDATE/DELETE of rows with
+ NULL in a hash-indexed subscriber column</a>
+    </th>
+    <td>Hayato Kuroda (Fujitsu)</td>
+    <td>08:59</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/d93d3d87-99ac-490a-acac-7721a2b34914%40gmail.com">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance</a>
+    </th>
+    <td>Alexander Lakhin</td>
+    <td>09:00</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPjxjmJ4eb%2BF1QUfDyBuW15U4EB4exq8ra5YXNaYxF0FHA%40mail.gmail.com">Re: PostgreSQL 17.11: SIGSEGV in dsa_free after &quot;could not resize
+ shared memory segment ... No space left on device&quot;</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>09:40</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHewXNmQAQgbry1XFbyAWiGxvM4V6mFxwiF5wbbP-vX6SGH-PQ%40mail.gmail.com">Re: BUG #19942: SIGSEGV crash (and wrong results) in MERGE ...
+ RETURNING WITH (OLD/NEW) with VIRTUAL generated colum</a>
+    </th>
+    <td>Tender Wang</td>
+    <td>09:51</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAH5HC960eKW4mTFrF6zwGc1%2Bc3C_e7t6LJrsuN-hoXiTunAx_A%40mail.gmail.com">Re: BUG #19931: postgres_fdw: FOR UPDATE over a pushed-down join
+ ignores a pseudoconstant qual &#x1f4ce;</a>
+    </th>
+    <td>Nitin Motiani</td>
+    <td>12:09</td>
+  </tr>
+  
+
+  
+    
+        </tbody>
+      </table>
+    
+    <h2>Nov. 28, 2026</h2>
+    <table class="table table-striped table-sm thread-list">
+      <thead>
+        <tr>
+          <th scope="col" style="width: 70%;">Thread</th>
+          <th scope="col" style="width: 25%;">Author</th>
+          <th scope="col" style="width: 5%;">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awoiGxU5CU1wgR_g%40paquier.xyz">Re: PostgreSQL 17.11: SIGSEGV in dsa_free after &quot;could not resize
+ shared memory segment ... No space left on device&quot;</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>00:36</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awokZ3aA44fOnzul%40paquier.xyz">Re: BUG #19953: pg_stat_io exposes impossible rows for io worker
+ backends</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>00:46</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CANhcyEXHKEnpVsZ2KZLyiUDPvjyR370AQ6ipd9OyBJfjnmPGog%40mail.gmail.com">Re: Logical replication commits duplicates in DEFERRABLE unique indexes &#x1f4ce;</a>
+    </th>
+    <td>Shlok Kyal</td>
+    <td>07:06</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CANhcyEUDzuhvYWrC3a7%2BJ78YY8GqFQz8KKpfzDU49Qn%2BnLzVzw%40mail.gmail.com">Re: Logical replication commits duplicates in DEFERRABLE unique indexes</a>
+    </th>
+    <td>Shlok Kyal</td>
+    <td>07:07</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awqIiIkvqSvTUOOJ%40paquier.xyz">Re: BUG #19890: pg_receivewal advances past a truncated LZ4 WAL
+ segment</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>07:53</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19954-5635d15b1b658713%40postgresql.org">BUG #19954: pg_upgrade fails to handle foreign data wrapper and event trigger when their owner demoted</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>12:00</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFOF7URxB_%3DjL9g%3Dg-MBOmWZGP3RfQuURGRB6ozWkmBumw%40mail.gmail.com">Re: pg_rewind WAL segments deletion pitfall &#x1f4ce;</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>12:13</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZB9te2EFA1-qG3CL9W1rUhHr3%3DQkuJCCufPG4d8i8YGRg%40mail.gmail.com">Re: btree_gist: &lt;-&gt; fails on same-sign infinite intervals &#x1f4ce;</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>15:09</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZDsQCpnxRsvj8W3eO7%3DD22ZjdYKQ-mE02%2BPBU%3Dx-nyx0Q%40mail.gmail.com">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance &#x1f4ce;</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>15:09</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/fa6e2c61-ff19-48a3-89f9-a38c23c190b2%40gmail.com">Re: BUG #19891: pg_restore ignores an explicitly empty -F argument</a>
+    </th>
+    <td>Pierre Forstmann</td>
+    <td>15:20</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BY2Bmcrp%2BaKua4nxip-nY17t4nhwHQxEr9Js_pvRnckBgH%2BYA%40mail.gmail.com">Re: BUG #19825: JSON_VALUE(... RETURNING &lt;domain over json/jsonb&gt;)
+ loses the re-quoting of scalar strings and silent &#x1f4ce;</a>
+    </th>
+    <td>Ishjaap Singh</td>
+    <td>15:27</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAH5HC95WQUE7aAe-hVU99fyzvrizk3qdhwtVmJFRFfBQyOLWVA%40mail.gmail.com">Re: BUG #19951: levenshtein_less_equal returns 0 when exact distance
+ is 1 with a negative cost &#x1f4ce;</a>
+    </th>
+    <td>Nitin Motiani</td>
+    <td>15:54</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAH5HC94v%3Dhw_TmTfAGcHnc0vY-6fLcGj9kXHKNg-VwWzz61QGg%40mail.gmail.com">Re: BUG #19945: Partitionwise join omits lateral dependency from
+ Memoize cache key &#x1f4ce;</a>
+    </th>
+    <td>Nitin Motiani</td>
+    <td>16:23</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqRWEi3Pg8L0Ucktypruod9QiKw7WbfCPkAV9fo3W%3DLvog%40mail.gmail.com">Re: BUG #17545: Incorrect selectivity for IS NOT DISTINCT FROM and NULLs &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>17:40</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqS7uEP6Cc%2BR-emk6Jh404D30zW4JtNS9g6m2K2ski81mQ%40mail.gmail.com">Re: BUG #19873: planner silently drops the second ORDER BY sort key
+ when both keys reference the same expression und &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>18:17</td>
+  </tr>
+  
+
+  
+    
+        </tbody>
+      </table>
+    
+    <h2>Nov. 29, 2026</h2>
+    <table class="table table-striped table-sm thread-list">
+      <thead>
+        <tr>
+          <th scope="col" style="width: 70%;">Thread</th>
+          <th scope="col" style="width: 25%;">Author</th>
+          <th scope="col" style="width: 5%;">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHewXN%3DVx4UKh-GiO8u6-hOvMM77ObVhLbjLxRE31nz07sqgcA%40mail.gmail.com">Re: BUG #19804: &quot;variable not found in subplan target list&quot;, DISTINCT
+ agg over Gather` &#x1f4ce;</a>
+    </th>
+    <td>Tender Wang</td>
+    <td>06:16</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/xuMg6nUAJWsPto-7JaWJ4GwHJEMSYISakvZH4Tv2JBLdDw3z675CTl_POT2HcF-CYwY19H0VD1x7ioH2vKzg5N1yXkELIRb-ES3yrjY3YaA%3D%40joel.id">Removed left join leaves its key in the outer rel&#x27;s target list</a>
+    </th>
+    <td>hi</td>
+    <td>07:55</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19955-52b16ad4b4cc4347%40postgresql.org">BUG #19955: Parallel Hash doubles nbatch without limit under build-side skew; backend OOM-killed</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>09:08</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/tencent_072CEFA84F1AABE063DA3E68412718BED109%40qq.com">Re: BUG #19789: &quot;expression not found in statistics object&quot; for a boolean domain column in an MCV statistics object</a>
+    </th>
+    <td>ZizhuanLiu X-MAN</td>
+    <td>12:45</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19956-ac9ffa5c4604bf26%40postgresql.org">BUG #19956: json #&gt;, #&gt;&gt; and json_extract_path resolve a negative array index against an earlier sibling array</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>14:50</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19957-c7ec007cd15aa526%40postgresql.org">BUG #19957: jsonpath `last` returns the wrong index after a filter containing `exists($x[0])`</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>14:54</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAEyqiQEcdtHqK1eHa6KRAAErjVY7U7iE%3DcbN%2B2E2KXsEN3J5mw%40mail.gmail.com">Re: BUG #19952: psql \d+ omits nondefault replica identity for
+ partitioned tables</a>
+    </th>
+    <td>Pavan</td>
+    <td>15:02</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/f8e024f7-f86d-4c96-b6cf-5b1abc4e0143%40gmail.com">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance</a>
+    </th>
+    <td>Alexander Lakhin</td>
+    <td>16:00</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/707303.1795970845%40sss.pgh.pa.us">Re: btree_gist: &lt;-&gt; fails on same-sign infinite intervals</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>16:47</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/710572.1795973426%40sss.pgh.pa.us">Re: Removed left join leaves its key in the outer rel&#x27;s target list</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>17:30</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awxhiyHm2SI-iF2Y%40alvherre.pgsql">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance</a>
+    </th>
+    <td>Alvaro Herrera</td>
+    <td>17:35</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BY2BmdEwGZsnX7Kiw%3D52MoDBz3Ekx721yq6Csz4WuTm3WNOAA%40mail.gmail.com">Re: BUG #19936: Planning is slower on 19.0 with many partial indexes
+ on a SQL function</a>
+    </th>
+    <td>Ishjaap Singh</td>
+    <td>19:36</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFNe5QuHtTDs2f1meFqkqP4UK7svY%2BiCHCjQO0Ku7M4DCQ%40mail.gmail.com">Re: BUG #19873: planner silently drops the second ORDER BY sort key
+ when both keys reference the same expression und</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>21:19</td>
+  </tr>
+  
+
+  
+    
+        </tbody>
+      </table>
+    
+    <h2>Nov. 30, 2026</h2>
+    <table class="table table-striped table-sm thread-list">
+      <thead>
+        <tr>
+          <th scope="col" style="width: 70%;">Thread</th>
+          <th scope="col" style="width: 25%;">Author</th>
+          <th scope="col" style="width: 5%;">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/awzNaZIYt8nGlkfr%40paquier.xyz">Re: BUG #19789: &quot;expression not found in statistics object&quot; for a
+ boolean domain column in an MCV statistics object</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>01:12</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqSXkoYq2%2BwaQvzdBNCt-3fW%3DBj6myUAX%2BASY9diDmxiGw%40mail.gmail.com">Re: BUG #19941: Acknowledged INSERT lost after a simple Query inside
+ an extended-protocol batch (XX000) &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>04:06</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqShwyon2vmZZHHW8zzcyqmSkn%2BPRFW8RS7ZGKTaJAgxWQ%40mail.gmail.com">Re: BUG #19909: BRIN redo: BufferIsPinned assert in
+ brin_xlog_insert_update() if index was dropped or truncated &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>04:21</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPjzdHawT5H6xBH52L1HRZu-QUfstv2Fgdp603tO0qA0Lw%40mail.gmail.com">Re: btree_gist: &lt;-&gt; fails on same-sign infinite intervals &#x1f4ce;</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>04:37</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqQ%3DVpxFyBuwWFy%3DfKDiqeotO8Lqzp9ot%3DNkMG-%3Dx8vTMg%40mail.gmail.com">Re: BUG #19872: JSON_TABLE: an UNUSED PASSING argument&#x27;s COLLATE
+ leaks into the output columns (wrong results, persi &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>04:57</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqSJvh7_CnOAi2N%3D3FdCmXmEgYhwN-uo21mW8fk5_%3Dm6mg%40mail.gmail.com">Re: BUG #19824: OMIT QUOTES breaks non-string results: array /
+ composite / array-domain coercions in JSON_QUERY / JS &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>05:02</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqQEaeC5eS%2BEOURg2KD%2BLPUa8nExdSpojTyTfekavZWWbw%40mail.gmail.com">Re: BUG #19870: WinGetFuncArgInPartition(..., WINDOW_SEEK_TAIL, ...)
+ returns wrong rows under IGNORE NULLS &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>05:05</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqS4-2zHvD67YnC8xAd0%2BfQm059KLPUD7qgwYyZzk3jDzg%40mail.gmail.com">Re: BUG #19871: JSON_TABLE evaluates each PASSING argument once per
+ column - a named variable $v gets different valu</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>05:25</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAJTYsWX0bjcdvuDs%3DaBy0tD25-R4-ht7pKG0fMfXk0Ds-rz9Mw%40mail.gmail.com">Re: BUG #19723: CREATE INDEX racing with ALTER INDEX ATTACH PARTITION
+ triggers unexpected internal error</a>
+    </th>
+    <td>Ayush Tiwari</td>
+    <td>05:29</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqQPsuVNkK7OKq7wOa109v%3D46FGcidb4AdHVyduPTRyOjg%40mail.gmail.com">Re: BUG #19873: planner silently drops the second ORDER BY sort key
+ when both keys reference the same expression und &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>05:35</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAJTYsWWHq_d%3DZeUb78pSq4ftkfG4_sLd2ruZQOJvuyzajBKBHQ%40mail.gmail.com">Re: BUG #19824: OMIT QUOTES breaks non-string results: array /
+ composite / array-domain coercions in JSON_QUERY / JS</a>
+    </th>
+    <td>Ayush Tiwari</td>
+    <td>05:45</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAKFQuwYxvgaFm66iSoPxNm0X3Hn-MzooSfpku2ASw%2B8vPf8kqQ%40mail.gmail.com">Re: BUG #19871: JSON_TABLE evaluates each PASSING argument once per
+ column - a named variable $v gets different valu</a>
+    </th>
+    <td>David G. Johnston</td>
+    <td>06:10</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAAAe_zCwbSn9Q0OtPddn5%2BPvquj5xPQ0XqxmSfwUdNF%2B1SEO3A%40mail.gmail.com">Re: BUG #19911: Window aggregate over ROWS n FOLLOWING: &quot;unexpected
+ end of tuplestore&quot; after spill &#x1f4ce;</a>
+    </th>
+    <td>Henson Choi</td>
+    <td>07:29</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw0xB49ymzrreR3X%40paquier.xyz">Re: BUG #19909: BRIN redo: BufferIsPinned assert in
+ brin_xlog_insert_update() if index was dropped or truncated</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>08:17</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw0yA-op4fpGhWl4%40paquier.xyz">Re: BUG #19941: Acknowledged INSERT lost after a simple Query inside
+ an extended-protocol batch (XX000)</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>08:21</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/63e9b17b9a73403339c51a8a6e014d65aeb76b1b.camel%40cybertec.at">Re: BUG #19871: JSON_TABLE evaluates each PASSING argument once per
+ column - a named variable $v gets different valu</a>
+    </th>
+    <td>Laurenz Albe</td>
+    <td>10:06</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAB8bMivNUG%3DqOa5tsZfqYFYw757YTMGRJoi06EO%3Dvr7cb0VVDw%40mail.gmail.com">Re: BUG #19956: json #&gt;, #&gt;&gt; and json_extract_path resolve a negative
+ array index against an earlier sibling array &#x1f4ce;</a>
+    </th>
+    <td>Andrey Rachitskiy</td>
+    <td>10:21</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZC47EOd4Wq9FUME-haCj66bfkYQC8e0Q5RLkMSk0yMqPA%40mail.gmail.com">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance &#x1f4ce;</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>11:23</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/28114a03-e884-425a-aedd-0ef1180ca65d%40gmail.com">Re: BUG #19789: &quot;expression not found in statistics object&quot; for a
+ boolean domain column in an MCV statistics object</a>
+    </th>
+    <td>Matheus Alcantara</td>
+    <td>11:57</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BY2BmdrquM-n_2d8L4DvWyi5fCTLVEP1MRyuZJ4j2F4x%2BKFNw%40mail.gmail.com">Re: BUG #19957: jsonpath `last` returns the wrong index after a
+ filter containing `exists($x[0])` &#x1f4ce;</a>
+    </th>
+    <td>Ishjaap Singh</td>
+    <td>12:39</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPgJK5usc2atdG5z0JA%3DzCOdWvMdM8BWgbvRjt4HYXbFzA%40mail.gmail.com">Re: BUG #19871: JSON_TABLE evaluates each PASSING argument once per
+ column - a named variable $v gets different valu</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>13:17</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CACJufxGmFHmHXPA%3DojNYPR7UK6zMOuyptT2xyLQd1C7n3_BJiA%40mail.gmail.com">Re: BUG #19872: JSON_TABLE: an UNUSED PASSING argument&#x27;s COLLATE
+ leaks into the output columns (wrong results, persi &#x1f4ce;</a>
+    </th>
+    <td>jian he</td>
+    <td>13:36</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAFC%2Bb6rKakBwUdy6ac6mu3vd5u4tkgjbX6pFQwpoVq%3DA_JH_0w%40mail.gmail.com">Re: BUG #19952: psql \d+ omits nondefault replica identity for
+ partitioned tables</a>
+    </th>
+    <td>Srinath Reddy Sadipiralla</td>
+    <td>16:18</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZC6aKSphH3%3DSqCBdOLMxrUM4uESX3tFSi71t4aaKABjOg%40mail.gmail.com">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance &#x1f4ce;</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>16:21</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAH5HC96j7KKEqpEk7nBAPNc2Vbq20T5EQX0J9TZF_TuRCPWNQg%40mail.gmail.com">Re: BUG #19936: Planning is slower on 19.0 with many partial indexes
+ on a SQL function</a>
+    </th>
+    <td>Nitin Motiani</td>
+    <td>16:39</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw2s6S0SA-upqojC%40nathan">Re: BUG #19688: pg_dump --schema scans all sequences in PostgreSQL
+ 18, causing severe performance regression</a>
+    </th>
+    <td>Nathan Bossart</td>
+    <td>17:05</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw2qnvhri0VzE10N%40ddolgov-thinkpadt14sgen1.rmtde.csb">Re: BUG #19957: jsonpath `last` returns the wrong index after a
+ filter containing `exists($x[0])`</a>
+    </th>
+    <td>Dmitry Dolgov</td>
+    <td>17:06</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN12%2BY%2Bs9HknemmP9jRfdSj2d2cV%3DvxBLuOzx_n%2BHvy5vf3nWw%40mail.gmail.com">Re: Anti-wraparound autovacuum stops for good after no slot available
+ for new autovacuum worker process</a>
+    </th>
+    <td>Sami Imseih</td>
+    <td>17:18</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19958-5e9019814c971751%40postgresql.org">BUG #19958: jsonpath: a word directly followed by a /* comment */ is silently dropped, so strict becomes lax</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>17:32</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19959-b98b5a4b2f0dbc22%40postgresql.org">BUG #19959: tsquery = ignores weights and prefix flags, so queries that match different documents compare equal</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>17:32</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19960-29734b8086b69aec%40postgresql.org">BUG #19960: Phrase search matches when it should not: phrase positions wrap at 16383</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>17:33</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19961-2cb575b292e9575d%40postgresql.org">BUG #19961: Deadlock detector misses a cycle between a READ ONLY DEFERRABLE safe-snapshot wait and a table lock</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>17:33</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAOYRsOS326-JRLai48dd5kdQ1mrOzZRQVFDYsa4sb%3DqVJA6n6g%40mail.gmail.com">Re: BUG #19362: Extremely log processing of jsonb_path_exists_opr</a>
+    </th>
+    <td>James Moore</td>
+    <td>17:37</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAOYRsOQoaYp5eo%3D758sB8ttOh4Es_3_gVz7qai9e_x%3DLij-Log%40mail.gmail.com">Re: SIMILAR TO expressions translate wildcards where they shouldn&#x27;t</a>
+    </th>
+    <td>James Moore</td>
+    <td>17:37</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw3f176S9CLd1NyN%40nathan">Re: BUG #19891: pg_restore ignores an explicitly empty -F argument</a>
+    </th>
+    <td>Nathan Bossart</td>
+    <td>20:43</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BTgmoZo%2BZ2cs3p0qbtRuk0tLsZJ2hXMZOXuZZQsZF%3DYGF3GSw%40mail.gmail.com">Re: BUG #19519: REPACK can fail due to missing chunk for toast value</a>
+    </th>
+    <td>Robert Haas</td>
+    <td>21:59</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CADaX-_YrNJAj29Ph1eje92ctGVoAeY4%3D-1ROKX1wDex-DkXmcg%40mail.gmail.com">Logical replication: replicated TRUNCATE crash-loops a subscriber
+ with a foreign partition lacking TRUNCATE support &#x1f4ce;</a>
+    </th>
+    <td>bolyki</td>
+    <td>22:14</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFMsnGqU%2BgwMK%3DyPF6vXXdB5_RNgY%3D7gHCr4-7LhCjOP6A%40mail.gmail.com">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>22:27</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFMUVU-YsdptKMXNeSmtCyReEocnaDuPfwPyzXRuL%3DCQZw%40mail.gmail.com">Re: BUG #19957: jsonpath `last` returns the wrong index after a
+ filter containing `exists($x[0])`</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>23:17</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqQj-rj3rXJcL1%3DTk_CFkL8HSTKXXdx09GaNYTHBJANYaA%40mail.gmail.com">Re: BUG #19824: OMIT QUOTES breaks non-string results: array /
+ composite / array-domain coercions in JSON_QUERY / JS &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>23:52</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqT8MAkLJdTH4m%3DgdwPNz%3DAoT48X%3DqkWz0T5cp886F%3Dtuw%40mail.gmail.com">Re: BUG #19913: Parent ALTER TABLE during concurrent DETACH leaves
+ pending partition unusable (42804)</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>23:54</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/2bbde1e52c82d906412bd3e1e58e01758cfb4221.camel%40cybertec.at">Re: SIMILAR TO expressions translate wildcards where they shouldn&#x27;t &#x1f4ce;</a>
+    </th>
+    <td>Laurenz Albe</td>
+    <td>23:55</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqQ18z3%3DhKPh%2B5nQ2MEzqpPySEXf-8Q-7Bzjvmj2brcPUw%40mail.gmail.com">Re: BUG #19872: JSON_TABLE: an UNUSED PASSING argument&#x27;s COLLATE
+ leaks into the output columns (wrong results, persi</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>23:57</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqQseXXrdEGiVgzZUF1J-KXKV2C16XgifPFDQ8RtMm4AOw%40mail.gmail.com">Re: BUG #19871: JSON_TABLE evaluates each PASSING argument once per
+ column - a named variable $v gets different valu &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>23:59</td>
+  </tr>
+  
+
+  
+    
+        </tbody>
+      </table>
+    
+    <h2>Dec. 1, 2026</h2>
+    <table class="table table-striped table-sm thread-list">
+      <thead>
+        <tr>
+          <th scope="col" style="width: 70%;">Thread</th>
+          <th scope="col" style="width: 25%;">Author</th>
+          <th scope="col" style="width: 5%;">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqSw6tjNGvsV73YYSKkqH568fHZ4c%3DWYLQLWTFo9VUzKeg%40mail.gmail.com">Re: BUG #19944: Memoize caches volatile LATERAL scans across
+ RTE_FUNCTION and RTE_VALUES, returning wrong results</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>00:07</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqTjQf8B%2BMZruPGigy37_L39sofriCn_rk9mcYs%2Be_%2BNQA%40mail.gmail.com">Re: GiST: SERIALIZABLE misses conflict when scan prunes at internal page &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>00:11</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqQbgoOxRoTefA4W%2B-%3D58rbUeT8EUS37mbZe3Zcy4Ry_5A%40mail.gmail.com">Re: BUG #19846: dump/restore marks inherited NOT VALID not-null
+ constraint as local &#x1f4ce;</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>00:15</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BY2BmdB9Fg%3DKboKs%2Bgcks0C98eAD_jNZ-tT9X5O8We0EwQtYQ%40mail.gmail.com">Re: BUG #19936: Planning is slower on 19.0 with many partial indexes
+ on a SQL function</a>
+    </th>
+    <td>Ishjaap Singh</td>
+    <td>00:30</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdYYtSGtW-UtVLkznmnD6zJnB8xMCRNFi0HYZO97FBDSESagw%40mail.gmail.com">Re: Anti-wraparound autovacuum stops for good after no slot available
+ for new autovacuum worker process &#x1f4ce;</a>
+    </th>
+    <td>Colin McDonnell</td>
+    <td>00:34</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqRR0PhrXQ38PkEL6grK-kDbc76WY7ngB8UgEkFs86kAUg%40mail.gmail.com">Re: BUG #19947: Rules see parent generated expression instead of
+ routed partition&#x27;s expression</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>00:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqQK2s%3D%2B6xMh_PTMBqcfuynxoW1RfonTEuM8KVHgc6ijgA%40mail.gmail.com">Re: BUG #19949: pg_partition_tree() returns dropped partition from
+ cached OID list</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>00:40</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqSxZXGNnYMzPaOYxng8G%3Dz4hcTzh%2BxKWvk6RW64A_pFoA%40mail.gmail.com">Re: information_schema.applicable_roles reports a role with no usable
+ membership option</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>00:42</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/1500710.1796086777%40sss.pgh.pa.us">Re: BUG #19911: Window aggregate over ROWS n FOLLOWING: &quot;unexpected end of tuplestore&quot; after spill</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>00:59</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAOVWO5pwsUbN7ckUD%2BNaeNQ%3DP6oCmPQuhQv0ODhWT7%2BwovZhPg%40mail.gmail.com">Re: BUG #19897: Recovery fails after &quot;LOG: consistent recovery state reached&quot;</a>
+    </th>
+    <td>surya poondla</td>
+    <td>01:00</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/tencent_0BAEBBE7DFC9EA4C40E2EC42F3962A76F709%40qq.com">Re: BUG #19944: Memoize caches volatile LATERAL scans across RTE_FUNCTION and RTE_VALUES, returning wrong results</a>
+    </th>
+    <td>ZhangChi</td>
+    <td>01:02</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAGRkXqSS3tr1Sr%3DyB9aei3ZGgMxdcQviuwRaZ7CivCmsxV1DgA%40mail.gmail.com">Re: BUG #19714: pgcrypto pgp_sym_encrypt accepts nonnumeric s2k-mode
+ as mode 0</a>
+    </th>
+    <td>shihao zhong</td>
+    <td>01:50</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw5H8Rle1Vc9qpAm%40paquier.xyz">Re: BUG #19519: REPACK can fail due to missing chunk for toast value</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>04:07</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZAbtVJRG_SGN-TY6r71Z7Wa2_e_EC_8eUepRrhbXbb-bQ%40mail.gmail.com">Re: btree_gist: &lt;-&gt; fails on same-sign infinite intervals &#x1f4ce;</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>04:32</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPjnwf280JnLZBSjJMFp%2BO2FdK7iw63pON_ungzq%3DhrNWA%40mail.gmail.com">Re: BUG #19936: Planning is slower on 19.0 with many partial indexes
+ on a SQL function</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>04:46</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAPHduZD5-koStDBL-J%3DaEVT_34fWpMS4ZhR3jzEXL%3Dg290zLxg%40mail.gmail.com">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance &#x1f4ce;</a>
+    </th>
+    <td>Raja Sai pranav</td>
+    <td>04:50</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw5TfH5MM8eTsAR9%40paquier.xyz">Re: SIMILAR TO expressions translate wildcards where they shouldn&#x27;t</a>
+    </th>
+    <td>Michael Paquier</td>
+    <td>04:56</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BY2Bme%2Bi2u6c7P%2BFGMUQp7Lw_3Yfk_vTVN9VPRghZaRvfMtew%40mail.gmail.com">Re: BUG #19957: jsonpath `last` returns the wrong index after a
+ filter containing `exists($x[0])` &#x1f4ce;</a>
+    </th>
+    <td>Ishjaap Singh</td>
+    <td>05:19</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPgv7dQw54JyO66CiJOpDnf5nnh2hctxsZjRN9vuEXjwAw%40mail.gmail.com">Re: BUG #19846: dump/restore marks inherited NOT VALID not-null
+ constraint as local</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>05:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19962-530e0c11d39d12e3%40postgresql.org">BUG #19962: pg_dumpall can&#x27;t produce restorable circular grants with ADMIN OPTION</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>07:00</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/8aa3ca6c1f3becc4236cf64aa7b102ce717ea04c.camel%40cybertec.at">Re: SIMILAR TO expressions translate wildcards where they shouldn&#x27;t</a>
+    </th>
+    <td>Laurenz Albe</td>
+    <td>08:20</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19963-ecd0101ea3856293%40postgresql.org">BUG #19963: INNER JOIN ON qual evaluated as scan filter even when the inner input is empty</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>09:35</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPhZkGdA_A4TQJFAkygaUt9aonaQJHosGO-1PyS2eZShaw%40mail.gmail.com">Re: BUG #19962: pg_dumpall can&#x27;t produce restorable circular grants
+ with ADMIN OPTION</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>10:40</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/d3460ade-f6dc-4baf-b3df-fdfbc0180a7a%40gmail.com">Re: BUG #19962: pg_dumpall can&#x27;t produce restorable circular grants
+ with ADMIN OPTION</a>
+    </th>
+    <td>Alexander Lakhin</td>
+    <td>11:00</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw6wJ3W1MNuztyiL%40alvherre.pgsql">Re: BUG #19723: CREATE INDEX racing with ALTER INDEX ATTACH
+ PARTITION triggers unexpected internal error</a>
+    </th>
+    <td>Álvaro Herrera</td>
+    <td>11:33</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAEyqiQEci68EAzscAvXn%2BKYA-6aJc8ty_hh044Obo_6aPsU3nw%40mail.gmail.com">Re: BUG #19952: psql \d+ omits nondefault replica identity for
+ partitioned tables</a>
+    </th>
+    <td>Pavan</td>
+    <td>12:10</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAKrZDnX%2BfU5Wo4Umd7zyoN%2BzUahFXxV568C7FKTWggthLZBK1g%40mail.gmail.com">JIT inlining: &quot;tupdesc reference ... is not owned by resource owner
+ Portal&quot; (inlined code uses a cloned tupdesc_resowner_desc)</a>
+    </th>
+    <td>Mads Westberg</td>
+    <td>13:16</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPjYvcCiFcaxE7JxWD8mQQOCyqtFPEhj3BP2cs9datzkPg%40mail.gmail.com">Re: BUG #19963: INNER JOIN ON qual evaluated as scan filter even when
+ the inner input is empty</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>13:33</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAKFQuwb8ZGPwXNcj6Y3y6_zhOmVuie0zDDVhye-VCcJn384rRA%40mail.gmail.com">Re: BUG #19963: INNER JOIN ON qual evaluated as scan filter even when
+ the inner input is empty</a>
+    </th>
+    <td>David G. Johnston</td>
+    <td>13:41</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAHGQGwGK%3DN39OpKfMLSjaHT90bCeMFp31yUP8yXPEjERT6UZPQ%40mail.gmail.com">Re: Lost walsender wakeup stalls synchronous commits until the
+ standby&#x27;s next reply (16+)</a>
+    </th>
+    <td>Fujii Masao</td>
+    <td>14:19</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/20261201143736.GC3034%40p46.dedyn.io%3Blightning.p46.dedyn.io">Re: reltuples kept decreasing with each autovacuum run Re: BUG #18773 &#x1f4ce;</a>
+    </th>
+    <td>Michael Banck</td>
+    <td>14:37</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/3eb2379c-af00-4f2e-b9cb-bb82cf3537c4%40garret.ru">Re: BUG #19519: REPACK can fail due to missing chunk for toast value &#x1f4ce;</a>
+    </th>
+    <td>Konstantin Knizhnik</td>
+    <td>15:05</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/1562185.1796138093%40sss.pgh.pa.us">Re: BUG #19963: INNER JOIN ON qual evaluated as scan filter even when the inner input is empty</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>15:14</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CA%2BY2BmfyjLbUYog%3DqDK_dD--Ge4b3NSesR_3RkLjgrq%3DEqaCZA%40mail.gmail.com">Re: BUG #19936: Planning is slower on 19.0 with many partial indexes
+ on a SQL function &#x1f4ce;</a>
+    </th>
+    <td>Ishjaap Singh</td>
+    <td>16:22</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/1575070.1796143379%40sss.pgh.pa.us">Re: btree_gist: &lt;-&gt; fails on same-sign infinite intervals &#x1f4ce;</a>
+    </th>
+    <td>Tom Lane</td>
+    <td>16:42</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAEze2WjKdoZWbOFx5HC12KVgPmYkKgSz3rzJTtHMf%3DMZxs27YA%40mail.gmail.com">Re: BUG #19519: REPACK can fail due to missing chunk for toast value</a>
+    </th>
+    <td>Matthias van de Meent</td>
+    <td>16:48</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CALdSSPg-DWabwzteCXM7bZ5UR7wBcJYKfCFEtCdj31dy8_v3kw%40mail.gmail.com">Re: JIT inlining: &quot;tupdesc reference ... is not owned by resource
+ owner Portal&quot; (inlined code uses a cloned tupdesc_resowner_desc) &#x1f4ce;</a>
+    </th>
+    <td>Kirill Reshke</td>
+    <td>16:57</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw8GBGZFh-1_5lFk%40nathan">Re: BUG #19688: pg_dump --schema scans all sequences in PostgreSQL
+ 18, causing severe performance regression</a>
+    </th>
+    <td>Nathan Bossart</td>
+    <td>17:38</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAOVWO5rSbOzFC2qCQ8qasSQpuwmnxMJi-m9zAhi2iXua49jPXw%40mail.gmail.com">Re: BUG #19688: pg_dump --schema scans all sequences in PostgreSQL
+ 18, causing severe performance regression</a>
+    </th>
+    <td>surya poondla</td>
+    <td>18:15</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19964-441f645c891a7dec%40postgresql.org">BUG #19964: ltree GiST index returns too few rows for lquery with a {0,n} quantifier</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>18:21</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/7ae5efa5-f6fc-47f8-a832-34f38c592a10%40garret.ru">Re: BUG #19519: REPACK can fail due to missing chunk for toast value</a>
+    </th>
+    <td>Konstantin Knizhnik</td>
+    <td>19:01</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/846c59ca-5dff-4627-8112-9f84c0b93a37%40garret.ru">Re: BUG #19519: REPACK can fail due to missing chunk for toast value &#x1f4ce;</a>
+    </th>
+    <td>Konstantin Knizhnik</td>
+    <td>19:31</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/aw8wd26rrAamRZt2%40nathan">Re: BUG #19891: pg_restore ignores an explicitly empty -F argument</a>
+    </th>
+    <td>Nathan Bossart</td>
+    <td>20:39</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/CAN4CZFOF8VHLhqWARiUEU_H8W8dd8Xtas%2BoTf3RysrQ7hEba8A%40mail.gmail.com">Re: BUG #19928: pg_upgrade fails on v18 schema with NOT NULL ... NO
+ INHERIT and inheritance</a>
+    </th>
+    <td>Zsolt Parragi</td>
+    <td>21:52</td>
+  </tr>
+  
+
+  
+  <tr>
+    <th scope="row">
+      <a href="/message-id/19965-be9751b45fab7607%40postgresql.org">BUG #19965: btree_gist index on timetz returns too few rows for &lt;, &gt; and &lt;&gt;</a>
+    </th>
+    <td>PG Bug reporting form</td>
+    <td>23:20</td>
+  </tr>
+  
+      </tbody>
+    </table>
+  
+
+
+
+<h3>Browse Archives</h3>
+
+<a href="/list/pgsql-bugs/before/202611250000" rel="nofollow">Prev</a>
+
+|
+
+<a href="/list/pgsql-bugs/since/202612010000" rel="nofollow">Next</a>
+
+
+
+
+
+
+      </div> <!-- pgContentWrap -->
+    </div>
+  </div>
+</div>
+
+    <!-- Footer -->
+    <footer id="footer">
+      <div class="container">
+        <div class="row">
+          <div class="col-md-12">
+            <ul>
+              <li><a href="https://twitter.com/postgresql"><img src="/media-archives/img/atpostgresql.png" alt="@postgresql"></a></li>
+              <li><a href="https://git.postgresql.org/gitweb/?p=postgresql.git"><img src="/media-archives/img/git.png" alt="Git"></a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <!-- Copyright -->
+      <div class="container">
+        <a href="/about/privacypolicy">Privacy Policy</a> |
+        <a href="/about/policies/coc/">Code of Conduct</a> |
+        <a href="/about/">About PostgreSQL</a> |
+        <a href="/about/contact/">Contact</a><br/>
+        <p>Copyright &copy; 1996-2026 The PostgreSQL Global Development Group</p>
+      </div>
+    </footer>
+    <script src="/media-archives/js/jquery-3.2.1.slim.min.js?3a12eda8"></script>
+    <script src="/media-archives/js/popper.min.js?3a12eda8"></script>
+    <script src="/media-archives/js/bootstrap.min.js?3a12eda8"></script>
+    <script src="/media-archives/js/main.js?3a12eda8"></script>
+  </body>
+</html>

@@ -1,0 +1,589 @@
+
+
+
+ <!DOCTYPE html>
+ <html>
+  <head>
+   <title>Commitfest PG20-4 (2027-01-01 – 2027-01-31)</title>
+   <meta name="description" content="The PostgreSQL Commitfest app tracks patches and reviews as part of the PostgreSQL development process." />
+   <meta property="og:title" content="Commitfest PG20-4 (2027-01-01 – 2027-01-31)" />
+   <meta property="og:description" content="The PostgreSQL Commitfest app tracks patches and reviews as part of the PostgreSQL development process." />
+   <meta property="og:type" content="website" />
+   <meta property="og:site_name" content="PostgreSQL Commitfest" />
+   <meta property="og:url" content="https://commitfest.postgresql.org/63/" />
+   <link rel="stylesheet" href="/media/commitfest/css/jquery-ui.css" type="text/css">
+   <link rel="stylesheet" href="/media/commitfest/css/bootstrap.css?v=5.3.7" />
+   <link rel="stylesheet" href="/media/commitfest/css/bootstrap-icons.css" />
+   <link rel="stylesheet" href="/media/commitfest/css/selectize.bootstrap5.css" />
+   <link rel="stylesheet" href="/media/commitfest/css/commitfest.css?v=6dbf684b-c7bd-4bac-805b-f09b85f1487c" />
+   <link rel="shortcut icon" href="/media/commitfest/favicon.ico" />
+   
+   
+  </head>
+  <body>
+  <!-- Main Navigation -->
+   <nav class="navbar navbar-expand-sm navbar-dark bg-dark mb-3">
+    <div class="container-fluid">
+     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar" aria-controls="mainNavbar" aria-expanded="false" aria-label="Toggle navigation">
+      <span class="navbar-toggler-icon"></span>
+     </button>
+     <div class="collapse navbar-collapse" id="mainNavbar">
+      <div class="navbar-content-wrapper">
+       <ul class="navbar-nav me-auto mb-2 mb-sm-0">
+        <li class="nav-item">
+         <a class="nav-link" href="/">Home</a>
+        </li>
+        <li class="nav-item">
+         <a class="nav-link" href="/63/new/">New Patch</a>
+        </li>
+        <li class="nav-item">
+         <a class="nav-link" href="/current/">Current CF</a>
+        </li>
+        <li class="nav-item">
+         <a class="nav-link active" href="/open/">Open CF</a>
+        </li>
+        <li class="nav-item">
+         <a class="nav-link" href="/draft/">Draft CF</a>
+        </li>
+        <li class="nav-item dropdown">
+         <a class="nav-link dropdown-toggle" href="#" id="moreDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+          More
+         </a>
+         <ul class="dropdown-menu" aria-labelledby="moreDropdown">
+          <li><a class="dropdown-item" href="/activity/">Activity Log</a></li>
+          <li><a class="dropdown-item" href="/archive/">All Commitfests</a></li>
+         </ul>
+        </li>
+        <li class="nav-item">
+         <a class="nav-link" href="/help/">Help</a>
+        </li>
+       </ul>
+       <div class="navbar-actions d-flex gap-2 align-items-center">
+        <form method="GET" action="/search/">
+         <div class="input-group" style="width: 300px;">
+          <input type="text" class="form-control" name="searchterm" placeholder="Email Message-ID or keywords">
+          <button type="submit" class="btn btn-secondary">
+           <i class="bi bi-search"></i>
+          </button>
+         </div>
+        </form>
+        <a class="btn btn-secondary" href="https://github.com/postgres/pgcommitfest" target="_blank"><img class="github-logo" src="/media/commitfest/github-mark.svg"/> Contribute</a>
+       </div>
+      </div>
+     </div>
+    </div>
+   </nav>
+
+   <div class="container-fluid">
+
+    <nav aria-label="breadcrumb">
+     <ol class="breadcrumb">
+      
+       <li class="breadcrumb-item"><a href="/">Home</a></li>
+       
+       <li class="breadcrumb-item active" aria-current="page">Commitfest PG20-4 (2027-01-01 – 2027-01-31)</li>
+      
+     </ol>
+     <div class="float-end">
+      
+       <a href="/account/login/?next=/63/">Log in</a>
+      
+       | <a href="activity/">Activity log</a>
+     </div>
+    </nav>
+
+    
+     <h1>Commitfest PG20-4 (2027-01-01 – 2027-01-31)</h1>
+    
+
+    
+
+    
+
+ 
+
+ <button type="button" class="btn btn-secondary active" id="filterButton" onClick="togglePatchFilterButton('filterButton', 'collapseFilters')">Search/filter</button>
+ <a class="btn btn-secondary" href="?reviewer=-2">No reviewers</a>
+ <a class="btn btn-secondary" href="?author=-3">My patches</a>
+ <a class="btn btn-secondary" href="?reviewer=-3">My reviews</a>
+ 
+  <a class="btn btn-secondary" href="new/">New patch</a>
+ 
+ 
+<div id="collapseFilters" class="collapse show">
+ <form id="filterform" method="GET" action="." style="margin-bottom: 0px">
+  <table class="table" style="margin-bottom: 0px">
+   <thead>
+    <tr>
+     
+      
+       <td>Text</td>
+      
+     
+      
+       <td>Status</td>
+      
+     
+      
+       <td>Target version</td>
+      
+     
+      
+       <td>Tag (type to search)</td>
+      
+     
+      
+       <td>Author (type to search)</td>
+      
+     
+      
+       <td>Reviewer (type to search)</td>
+      
+     
+      
+       <td></td>
+      
+     
+	    
+     <td></td>
+    </tr>
+   </thead>
+   <tbody>
+    <tr>
+     
+      <td>
+       <input type="text" name="text" maxlength="50" class="form-control" id="id_text">
+      </td>
+     
+      <td>
+       <select name="status" class="form-control" id="id_status">
+  <option value="-1">* All</option>
+
+  <option value="1">Needs review</option>
+
+  <option value="2">Waiting on Author</option>
+
+  <option value="3">Ready for Committer</option>
+
+  <option value="4">Committed</option>
+
+  <option value="5">Moved to different CF</option>
+
+  <option value="6">Rejected</option>
+
+  <option value="7">Returned with feedback</option>
+
+  <option value="8">Withdrawn</option>
+
+</select>
+      </td>
+     
+      <td>
+       <select name="targetversion" class="form-control" id="id_targetversion">
+  <option value="-1">* All</option>
+
+  <option value="-2">* None</option>
+
+  <option value="1">stable</option>
+
+  <option value="10">20</option>
+
+  <option value="9">19</option>
+
+  <option value="8">18</option>
+
+  <option value="7">17</option>
+
+  <option value="6">16</option>
+
+  <option value="5">15</option>
+
+  <option value="4">14</option>
+
+  <option value="3">13</option>
+
+  <option value="2">12</option>
+
+</select>
+      </td>
+     
+      <td>
+       <select name="tag" id="id_tag" multiple>
+  <option value="36">AIO</option>
+
+  <option value="2">Backport</option>
+
+  <option value="1">Bugfix</option>
+
+  <option value="19">CI</option>
+
+  <option value="17">Comments Only</option>
+
+  <option value="27">dblink</option>
+
+  <option value="41">DDL</option>
+
+  <option value="42">Deprecation</option>
+
+  <option value="38">Devtools</option>
+
+  <option value="18">Docs Only</option>
+
+  <option value="32">Extensions</option>
+
+  <option value="33">Flakyfix</option>
+
+  <option value="10">Good First Review</option>
+
+  <option value="22">GUC</option>
+
+  <option value="9">Help - Benchmarks</option>
+
+  <option value="7">Help - Bikeshedding</option>
+
+  <option value="8">Help - Docs</option>
+
+  <option value="30">Help - Stuck Rebasing</option>
+
+  <option value="6">Help - User Testing</option>
+
+  <option value="11">libpq</option>
+
+  <option value="14">Logical Replication</option>
+
+  <option value="5">Missing Benchmarks</option>
+
+  <option value="4">Missing Docs</option>
+
+  <option value="3">Missing Tests</option>
+
+  <option value="43">Modernization</option>
+
+  <option value="21">Monitoring</option>
+
+  <option value="34">Multithreading</option>
+
+  <option value="31">My First Patch</option>
+
+  <option value="35">[oauth]</option>
+
+  <option value="13">Performance</option>
+
+  <option value="44">PGConf.dev</option>
+
+  <option value="15">Physical Replication</option>
+
+  <option value="25">PL/Perl</option>
+
+  <option value="23">PL/pgSQL</option>
+
+  <option value="24">PL/Python</option>
+
+  <option value="26">PL/Tcl</option>
+
+  <option value="28">postgres_fdw</option>
+
+  <option value="12">psql</option>
+
+  <option value="16">Refactoring Only</option>
+
+  <option value="29">Security</option>
+
+  <option value="39">SQL Commands</option>
+
+  <option value="40">System Administration</option>
+
+  <option value="20">Testing</option>
+
+  <option value="37">Windows</option>
+
+</select>
+      </td>
+     
+      <td>
+       <select name="author" class="input-medium" id="id_author">
+  <option value="-1">* All</option>
+
+  <option value="-2">* None</option>
+
+  <option value="-3">* Yourself</option>
+
+</select>
+      </td>
+     
+      <td>
+       <select name="reviewer" class="input-medium" id="id_reviewer">
+  <option value="-1">* All</option>
+
+  <option value="-2">* None</option>
+
+  <option value="-3">* Yourself</option>
+
+</select>
+      </td>
+     
+      <td>
+       <input type="hidden" name="sortkey" class="form-control" id="id_sortkey">
+      </td>
+     
+     <td>
+      <input type="submit" class="btn btn-secondary" value="Filter">
+      <a class="btn btn-secondary" href=".">Clear</a>
+     </td>
+    </tr>
+   </tbody>
+  </table>
+ </form>
+</div>
+
+
+ <p>
+  <br/>
+  <b>Status summary: </b><a href="?status=1">Needs review</a>: 441. <a href="?status=2">Waiting on Author</a>: 37. <a href="?status=3">Ready for Committer</a>: 125. <a href="?status=4">Committed</a>: 18. <a href="?status=5">Moved to next CF</a>: 20. <a href="?status=6">Rejected</a>: 1. <a href="?status=8">Withdrawn</a>: 10. <a href="?status=-1">Total</a>: 652. 
+ </p>
+
+ 
+  
+   
+   <h3>Active patches</h3>
+   <table class="table table-striped table-bordered table-hover">
+    <thead>
+     <tr>
+      <th><a href="#" style="color:#333333;" onclick="return sortpatches(5);">Patch</a></th>
+      <th><a href="#" style="color:#333333;" onclick="return sortpatches(4);">ID</a></th>
+      <th>Status</th>
+      <th>Tags</th>
+      <th>Ver</th>
+      <th><a href="#" style="color:#333333;" onclick="return sortpatches(7);">CI status</a></th>
+      <th><a href="#" style="color:#333333;" onclick="return sortpatches(6);">Stats</a></th>
+      <th>Author</th>
+      <th>Reviewers</th>
+      <th><a href="#" style="color:#333333;" onclick="return sortpatches(9);">Committer</a></th>
+      <th><a href="#" style="color:#333333;" onclick="return sortpatches(3);">Num cfs</a></th>
+      <th><a href="#" style="color:#333333;" onclick="return sortpatches(2);">Latest mail</a></th>
+      
+     </tr>
+    </thead>
+    <tbody>
+  
+
+  <tr>
+   <td class="wrap-text patch-column"><a href="/patch/4237/">Add XMLCanonicalize function</a></td>
+   <td>4237</td>
+   <td><span class="badge bg-info">Ready for Committer</span></td>
+   <td style="width: min-content;">
+    
+     <a href="?tag=39">
+      <span class="badge" style="background-color: #198754;" title="SQL command implementation and enhancement">SQL Commands</span>
+     </a>
+    
+   </td>
+   <td><span class="badge bg-secondary">20</span></td>
+   <td class="cfbot-summary">
+    
+     
+      <a href="https://github.com/postgresql-cfbot/postgresql/compare/cf/4237~1...cf/4237" title="View last patch set on GitHub"><img class="github-logo" src="/media/commitfest/github-mark.svg"/></a>
+      
+      
+      <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47083926901/attempts/1"
+                            title="View CI history. ">
+      
+       <img src="/media/commitfest/new_success.svg"/>
+      
+      <span class="run-counters">
+       10/10
+      </span>
+      </a>
+     
+     </td>
+     <td>
+      
+       <span class="additions">+351</span><span class="deletions">&#8722;0</span>
+      
+     </td>
+    
+    <td class="wrap-text">Jim Jones (jimus)</td>
+    <td class="wrap-text">Pavel Stehule (okbobcz), Oliver Ford (ojford), Yogesh Sharma (sharmay), newtglobal postgresql_contributors (newtpostgrescontributors), solai v (solaiv)</td>
+    <td class="wrap-text"></td>
+    <td>19</td>
+    <td style="white-space: nowrap;" title="2026-10-21 14:03:45">1 month ago</td>
+    
+   </tr>
+   
+ 
+  
+
+  <tr>
+   <td class="wrap-text patch-column"><a href="/patch/4351/">Index Prefetching</a></td>
+   <td>4351</td>
+   <td><span class="badge bg-secondary">Needs review</span></td>
+   <td style="width: min-content;">
+    
+     <a href="?tag=13">
+      <span class="badge" style="background-color: #1a5fb4;" title="Improves performance">Performance</span>
+     </a>
+    
+   </td>
+   <td></td>
+   <td class="cfbot-summary">
+    
+     
+      <a href="https://github.com/postgresql-cfbot/postgresql/compare/cf/4351~1...cf/4351" title="View last patch set on GitHub"><img class="github-logo" src="/media/commitfest/github-mark.svg"/></a>
+      
+      
+      <a href="https://github.com/postgres/postgres-cfbot/actions/runs/46830580647/attempts/1"
+                            title="View CI history. Failing since 1 week. Failed jobs: Linux - Autoconf, Linux - Meson (32-bit), Windows - MinGW - Meson, Linux - Meson (64-bit), Windows - Visual Studio - Slice 2/2, macOS - Meson">
+      
+       <img src="/media/commitfest/new_failure.svg"/>
+      
+      <span class="run-counters">
+       4/10
+      </span>
+      </a>
+     
+     </td>
+     <td>
+      
+       <span class="additions">+8212</span><span class="deletions">&#8722;3167</span>
+      
+     </td>
+    
+    <td class="wrap-text">Peter Geoghegan (pgeoghegan), Tomas Vondra (fuzzycz)</td>
+    <td class="wrap-text">Jerry Zhang (xingtanzjr), Rui Zhao (zhaorui), GURU PRASAD GANGIREDLA (gangguru788)</td>
+    <td class="wrap-text"></td>
+    <td>18</td>
+    <td style="white-space: nowrap;" title="2026-12-03 18:43:56">yesterday</td>
+    
+   </tr>
+   
+ 
+  
+
+  <tr>
+   <td class="wrap-text patch-column"><a href="/patch/4460/">Implement row pattern recognition feature</a></td>
+   <td>4460</td>
+   <td><span class="badge bg-secondary">Needs review</span></td>
+   <td style="width: min-content;">
+    
+     <a href="?tag=39">
+      <span class="badge" style="background-color: #198754;" title="SQL command implementation and enhancement">SQL Commands</span>
+     </a>
+    
+   </td>
+   <td><span class="badge bg-secondary">20</span></td>
+   <td class="cfbot-summary">
+    
+     
+      <a href="https://github.com/postgresql-cfbot/postgresql/compare/cf/4460~1...cf/4460" title="View last patch set on GitHub"><img class="github-logo" src="/media/commitfest/github-mark.svg"/></a>
+      
+      
+      <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47346161777/attempts/1"
+                            title="View CI history. ">
+      
+       <img src="/media/commitfest/new_success.svg"/>
+      
+      <span class="run-counters">
+       10/10
+      </span>
+      </a>
+     
+     </td>
+     <td>
+      
+       <span class="additions">+70230</span><span class="deletions">&#8722;306</span>
+      
+     </td>
+    
+    <td class="wrap-text">Tatsuo Ishii (ishii), Jian He (stayreal), Henson Choi (assam258.gmail.com)</td>
+    <td class="wrap-text">Vik Fearing (xocolatl), Jacob Champion (jchampion), Ningwei Chen (chen-5033), Henson Choi (assam258.gmail.com)</td>
+    <td class="wrap-text"></td>
+    <td>18</td>
+    <td style="white-space: nowrap;" title="2026-12-04 22:58:12">19 hours ago</td>
+    
+   </tr>
+   
+ 
+  
+
+  <tr>
+   <td class="wrap-text patch-column"><a href="/patch/4573/">pg_ctl start may return 0 even if the postmaster has been already started on Windows</a></td>
+   <td>4573</td>
+   <td><span class="badge bg-primary">Waiting on Author</span></td>
+   <td style="width: min-content;">
+    
+     <a href="?tag=1">
+      <span class="badge" style="background-color: #a51d2d;" title="Fixes a bug">Bugfix</span>
+     </a>
+    
+     <a href="?tag=37">
+      <span class="badge" style="background-color: #f25022;" title="Fixing behaviour on the only non-UNIX OS that we support">Windows</span>
+     </a>
+    
+   </td>
+   <td></td>
+   <td class="cfbot-summary">
+    
+     
+      <a href="https://github.com/postgresql-cfbot/postgresql/compare/cf/4573~1...cf/4573" title="View last patch set on GitHub"><img class="github-logo" src="/media/commitfest/github-mark.svg"/></a>
+      
+      
+      <a href="https://github.com/postgres/postgres-cfbot/actions/runs/47506648106/attempts/1"
+                            title="View CI history. ">
+      
+       <img src="/media/commitfest/new_success.svg"/>
+      
+      <span class="run-counters">
+       10/10
+      </span>
+      </a>
+     
+     </td>
+     <td>
+      
+       <span class="additions">+88</span><span class="deletions">&#8722;81</span>
+      
+     </td>
+    
+    <td class="wrap-text">Kyotaro Horiguchi (horiguti)</td>
+    <td class="wrap-text">Hayato Kuroda (ha-kun), Yasir Shah (yasir.hussain.shah.gmail.com)</td>
+    <td class="wrap-text"></td>
+    <td>14</td>
+    <td style="white-space: nowrap;" title="2026-10-17 14:07:14">1 month ago</td>
+    
+   </tr>
+   
+ 
+  
+
+  <tr>
+   <td class="wrap-text patch-column"><a href="/patch/4817/">COPY (on_error table) saving error info to a table</a></td>
+   <td>4817</td>
+   <td><span class="badge bg-secondary">Needs review</span></td>
+   <td style="width: min-content;">
+    
+   </td>
+   <td></td>
+   <td class="cfbot-summary">
+    
+     
+      <a href="https://cfbot.cputube.org/patch_4817.log" title="View git apply logs. Needs rebase since 3 weeks. Failing since 3 weeks.">
+       <span class="badge bg-warning">Needs rebase!</span>
+      </a>
+     
+     </td>
+     <td>
+      
+     </td>
+    
+    <td class="wrap-text">Jian He (stayreal)</td>
+    <td class="wrap-text">Nishant Sharma (nishant-at-edb), Zsolt Parragi (zsolt.parragi), Solaimurugan V (solaimurugan)</td>
+    <td class="wrap-text"></td>
+    <td>13</td>
+    <td style="white-space: nowrap;" title="2026-11-02 19:55:11">1 month ago</td>
+    
+   </tr>
+   
+ 
+  
+
+  </tbody></table></body></html>
