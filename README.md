@@ -22,7 +22,7 @@ from your own mail account.
 ## Quick start
 
 ```
-git clone <REPOSITORY-URL> pgthreads
+git clone https://github.com/Shihao-Zhong/pgthreads.git
 cd pgthreads
 bin/pgthreads serve
 ```
@@ -196,7 +196,7 @@ pgthreads is not affiliated with the PostgreSQL project.
 
 ## Feedback
 
-Please open an issue at `<REPOSITORY-URL>/issues`. Say what you clicked, what
+Please [open an issue](https://github.com/Shihao-Zhong/pgthreads/issues). Say what you clicked, what
 you expected and what happened. The terminal where `bin/pgthreads serve` runs
 often has the error.
 
