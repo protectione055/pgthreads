@@ -1,4 +1,4 @@
-# pgthreads
+# <img src="docs/img/logo.svg" width="36" height="36" alt="" align="top"> pgthreads
 
 Review PostgreSQL patches from the mailing lists on your own machine. Read the
 thread, comment on any line, try the patch in a container, and send your reply
@@ -44,6 +44,24 @@ Useful options for `bin/pgthreads serve`: `--port` (default 8765),
 `--data-dir` (default `~/.pgthreads`, where the cache, your comments and your
 settings live), `--list` to choose the lists (give it once per list), and
 `--offline` to show the cache without contacting anybody.
+
+### Or run it in Docker
+
+```
+docker compose up -d --build
+```
+
+Then open http://127.0.0.1:8765/. Your cache and comments live in a Docker
+volume and stay when you run `docker compose down`. To use sandboxes from
+there, build the sandbox image once:
+
+```
+docker compose exec pgthreads pgthreads sandbox image build
+```
+
+`compose.yaml` gives the pgthreads container the host's Docker socket so that
+it can start sandboxes. Read [Security](#security) first. The details are in
+[docker/README.md](docker/README.md).
 
 ## Review your first patch in five minutes
 
