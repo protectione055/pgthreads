@@ -1,5 +1,6 @@
 """HTTP server: the web UI, a JSON API and an MCP endpoint at /mcp."""
 
+import html
 import json
 import mimetypes
 import os
@@ -51,6 +52,34 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, obj, status=200):
         self._send(status, json.dumps(obj, ensure_ascii=False).encode('utf-8'),
                    'application/json; charset=utf-8')
+
+    def _redirect(self, location):
+        self.send_response(302)
+        self.send_header('Location', location)
+        self.send_header('Content-Length', '0')
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+
+    def _oauth_page(self, ok, message):
+        safe_msg = html.escape(message)
+        payload = json.dumps({'type': 'pgthreads-outlook-auth', 'ok': ok,
+                              'message': message})
+        page = (
+            '<!doctype html><meta charset="utf-8"><title>Outlook Sign-In</title>'
+            '<style>body{font:14px/1.5 -apple-system,sans-serif;padding:32px;'
+            'max-width:520px;margin:auto;color:#1f2328}'
+            '.bad{color:#cf222e}</style>'
+            '<h3 class="%s">%s</h3><p>%s</p>'
+            '<p><a href="/">Return to pgthreads</a></p>'
+            '<script>try{if(window.opener){window.opener.postMessage(%s,'
+            'window.location.origin);if(%s)setTimeout(()=>window.close(),700);}'
+            '}catch(e){}</script>'
+            % ('' if ok else 'bad',
+               'Outlook connected' if ok else 'Outlook sign-in failed',
+               safe_msg, payload, 'true' if ok else 'false')
+        )
+        self._send(200 if ok else 400, page.encode('utf-8'),
+                   'text/html; charset=utf-8')
 
     def _guard(self, write):
         # The UI has no login, so only answer requests that were meant for
@@ -115,7 +144,28 @@ class Handler(BaseHTTPRequestHandler):
                                'archive': app.src.archive,
                                'auto_sync': bool(getattr(app.src, 'auto_sync',
                                                          False)),
-                               'version': __version__, 'me': app.me()})
+                               'version': __version__, 'me': app.me(),
+                               'outlook': app.outlook_status()})
+        if p == '/api/outlook/status':
+            return self._json(app.outlook_status())
+        if p == '/api/outlook/login':
+            host = (self.headers.get('Host') or '127.0.0.1:8765').strip()
+            redirect_uri = 'http://%s/api/outlook/callback' % host
+            return self._redirect(app.outlook_login_url(redirect_uri))
+        if p == '/api/outlook/callback':
+            try:
+                out = app.outlook_finish(
+                    code=q.get('code'),
+                    state=q.get('state'),
+                    error=q.get('error'),
+                    error_description=q.get('error_description'),
+                )
+                em = out['outlook'].get('email') or 'your Outlook account'
+                return self._oauth_page(True, 'Signed in as %s. You can close this window.' % em)
+            except (Error, StoreError) as e:
+                return self._oauth_page(False, str(e))
+        if p == '/api/reply_headers':
+            return self._json(app.reply_headers(q['topic'], q.get('mail')))
         if p == '/api/rev':
             return self._json({'rev': app.rev(), 'cf_rev': app.cf.rev(),
                                'sync': app.src.status(),
@@ -246,6 +296,18 @@ class Handler(BaseHTTPRequestHandler):
                 b.get('sent', True)))
         if p == '/api/email/discard':
             return self._json(app.email_discard(b['draft_id']))
+        if p == '/api/email/snippet':
+            return self._json(app.email_snippet(
+                b['topic'], b.get('set'), b.get('comment_ids')))
+        if p == '/api/outlook/config':
+            return self._json(app.outlook_config(b.get('client_id')))
+        if p == '/api/outlook/logout':
+            return self._json(app.outlook_logout())
+        if p == '/api/outlook/send':
+            return self._json(app.outlook_send(
+                b.get('topic'), b.get('to'), b.get('cc'), b.get('subject'),
+                b.get('body'), b.get('in_reply_to'), b.get('references'),
+                b.get('comment_ids')))
         raise HttpError(404, 'not found')
 
     def _mcp(self, msg):

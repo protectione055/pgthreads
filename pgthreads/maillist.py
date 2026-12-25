@@ -1267,8 +1267,10 @@ class MailSource:
                 # which mail of the thread this one answers, when known
                 'reply_to': number.get(m.get('in_reply_to')),
                 'n': k + 1, 'from': m['from'], 'name': sender_name(m['from']),
+                'to': m.get('to', ''), 'cc': m.get('cc', ''),
                 'date': m['date'], 'ts': m['ts'], 'subject': m['subject'],
-                'msgid': m['msgid'], 'body': m['body'],
+                'msgid': m['msgid'], 'refs': list(m.get('refs') or ()),
+                'body': m['body'],
                 'file': self._mail_path(k, m),
                 'url': url,
                 'set': by_msg.get(k + 1),

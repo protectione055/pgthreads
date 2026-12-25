@@ -8,6 +8,7 @@ from urllib.parse import quote
 from .commitfest import CommitFest
 from .local import LocalPatches
 from .maillist import _EMAIL, FetchError, Lists, MailSource, sender_addr
+from .outlook import OutlookClient, reply_headers as _reply_headers
 from .patch import (COMMIT_MSG, Error, NotFound, compare_patchsets, fits,
                     full_file, message_file, parse_patch, patched,
                     read_text, split_lines)
@@ -63,6 +64,7 @@ class App:
             if os.path.isfile(old) and not os.path.isfile(db_path):
                 db_path = old       # the tool's first name
         self.store = Store(db_path)
+        self.outlook = OutlookClient(source.data_dir, self.store)
         self.local = LocalPatches(os.path.join(source.data_dir, 'local'))
         self.cf = CommitFest(source.data_dir, source.fetcher, source.offline,
                              now=source.now,
@@ -1046,8 +1048,8 @@ class App:
             self.upto = max(self.upto, li)
             return out
 
-    def _draft_text(self, items, chosen, name, target):
-        """The reply as plain text.  chosen: ids of the comments to use."""
+    def _draft_blocks(self, items, chosen):
+        """Format picked comments with diff/mail context quotes as blocks."""
         blocks, quoters, heading = [], {}, None
         for it in items:
             t = it['thread']
@@ -1081,6 +1083,11 @@ class App:
                 block.append('')
             block.append('\n\n'.join(said))
             blocks.append('\n'.join(block))
+        return blocks
+
+    def _draft_text(self, items, chosen, name, target):
+        """The reply as plain text.  chosen: ids of the comments to use."""
+        blocks = self._draft_blocks(items, chosen)
         return 'Hi,\n\n%s\n\nThanks,\n%s' % (
             '\n\n'.join(blocks), name + '\n' if name else '')
 
@@ -1139,6 +1146,112 @@ class App:
 
     def email_discard(self, draft_id):
         return self._draft_view(self.store.close_draft(draft_id, 'discarded'))
+
+    def email_snippet(self, topic, set_id, comment_ids):
+        """Format picked patch comments as plain-text blocks for insertion
+        into the bottom thread reply composer (without saving a legacy draft)."""
+        if (not isinstance(comment_ids, list) or not comment_ids or
+                any(isinstance(x, bool) or not isinstance(x, int)
+                    for x in comment_ids)):
+            raise Error('comment_ids must be a list of comment numbers; '
+                        'pick at least one comment')
+        ps = self.patchset(topic, set_id)
+        target = ps['set']['id']
+        self.detect_sent(topic)
+        items = self._email_items(topic, target)
+        unsent = {c['id'] for it in items for c in it['thread']['comments']
+                  if c['sent_at'] is None}
+        bad = sorted(set(comment_ids) - unsent)
+        if bad:
+            raise Error('not an unsent comment of %s: %s' % (
+                topic, ', '.join('%d' % x for x in bad)))
+        blocks = self._draft_blocks(items, set(comment_ids))
+        reply = self._reply_target(topic, ps['set'])
+        return {
+            'topic': topic,
+            'set': target,
+            'comment_ids': sorted(set(comment_ids)),
+            'reply_n': reply['n'],
+            'text': '\n\n'.join(blocks),
+        }
+
+    # ----------------------------------------------- Outlook login & send
+
+    def outlook_status(self):
+        return self.outlook.status()
+
+    def outlook_config(self, client_id):
+        return self.outlook.set_client_id(client_id)
+
+    def outlook_login_url(self, redirect_uri):
+        return self.outlook.start_auth(redirect_uri)
+
+    def outlook_finish(self, code=None, state=None, error=None,
+                       error_description=None):
+        st = self.outlook.finish_auth(code=code, state=state, error=error,
+                                      error_description=error_description)
+        em = (st.get('email') or '').strip().lower()
+        if em and _EMAIL.match(em):
+            emails = self._emails()
+            if em not in emails:
+                emails.add(em)
+                self.set_me(', '.join(sorted(emails)))
+        return {'outlook': st, 'me': self.me()}
+
+    def outlook_logout(self):
+        return self.outlook.logout()
+
+    def reply_headers(self, topic, mail_n=None):
+        """Compute default Reply-All headers for replying to mail_n of topic."""
+        self.src.check_topic(topic)
+        d = self.src.detail(topic)
+        mails = d['messages']
+        if not mails:
+            raise Error('thread has no messages')
+        if mail_n is None or mail_n == '':
+            idx = len(mails) - 1
+        else:
+            try:
+                idx = int(mail_n) - 1
+            except (TypeError, ValueError):
+                raise Error('mail must be an integer')
+            if not 0 <= idx < len(mails):
+                raise Error('mail #%d not found in thread' % (idx + 1))
+        m = mails[idx]
+        my_addrs = set(self._emails())
+        ol_email = (self.outlook.status().get('email') or '').strip().lower()
+        if ol_email:
+            my_addrs.add(ol_email)
+        hdrs = _reply_headers(m, lists=d.get('lists') or (), my_emails=my_addrs)
+        hdrs.update(reply_n=m['n'], reply_name=m['name'], reply_url=m['url'])
+        return hdrs
+
+    def outlook_send(self, topic, to, cc, subject, body,
+                     in_reply_to=None, references=None, comment_ids=None):
+        """Send a plain-text reply via the signed-in personal Outlook account
+        and mark any included patch comments as sent."""
+        if topic:
+            self.src.check_topic(topic)
+        cids = []
+        if comment_ids:
+            if (not isinstance(comment_ids, list) or
+                    any(isinstance(x, bool) or not isinstance(x, int)
+                        for x in comment_ids)):
+                raise Error('comment_ids must be a list of integers')
+            cids = sorted(set(comment_ids))
+        res = self.outlook.send_mail(
+            to_addrs=to,
+            cc_addrs=cc,
+            subject=subject,
+            body=body,
+            in_reply_to=in_reply_to,
+            references=references,
+            from_name=self.me().get('name') or None,
+        )
+        if cids:
+            self.store.mark_sent(cids)
+        res['marked_comments'] = cids
+        return res
 
     def email_text(self, topic):
         """The open draft of a topic as text, for an agent to polish."""
