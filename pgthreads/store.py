@@ -266,6 +266,14 @@ class Store:
                 'SELECT topic, count(*) FROM threads WHERE resolved = 0 '
                 'GROUP BY topic')}
 
+    def reviewed_topics(self):
+        """Topics where comments or email drafts exist locally."""
+        with self._read() as c:
+            rows = c.execute(
+                'SELECT DISTINCT topic FROM threads '
+                'UNION SELECT DISTINCT topic FROM drafts').fetchall()
+            return {r[0] for r in rows}
+
     # ---- comments
 
     @staticmethod

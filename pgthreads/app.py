@@ -65,7 +65,8 @@ class App:
         self.store = Store(db_path)
         self.local = LocalPatches(os.path.join(source.data_dir, 'local'))
         self.cf = CommitFest(source.data_dir, source.fetcher, source.offline,
-                             now=source.now)
+                             now=source.now,
+                             yield_check=self._mail_fetching_threads)
         for s in source.sources:
             s.cf_hook = self._cf_phase
         self._cache = {}
@@ -162,18 +163,21 @@ class App:
             return 'committed', True
         return None, False
 
-    def topics(self, query=None, list_name=None, pending=False, mine=False):
+    def topics(self, query=None, list_name=None, pending=False, mine=False,
+               include_old=False):
         """The threads of one list, or of all lists with each thread once.
-        With mine, only the ones the user wrote in."""
+        With mine, only the ones the user wrote in or reviewed."""
         counts = self.store.open_counts()
         local = self.local.topics()
+        reviewed = self.store.reviewed_topics() | local
         emails = self._emails()
         indexed = self._cf_topics()
         marks = {k: v['mark'] for k, v in self.store.marks().items()}
         seen = self.store.seen()
         q = (query or '').lower().strip()
         out = []
-        for t in self.src.list_topics(list_name, pending):
+        for t in self.src.list_topics(list_name, pending,
+                                      include_old=include_old or mine):
             hay = ' '.join([t['name'], t['title'], t['subject'],
                             t.get('reporter') or ''])
             if q and q not in hay.lower():
@@ -185,7 +189,8 @@ class App:
             # user or because its CommitFest entry is Committed
             t['mark'], t['mark_auto'] = self._mark_of(
                 marks.get(t['name']), indexed.get(t['name'], ()))
-            t['mine'] = bool(emails.intersection(t.pop('addrs')))
+            t['mine'] = (bool(emails.intersection(t.pop('addrs'))) or
+                         t['name'] in reviewed)
             # mail since the user last looked or wrote: from others, then,
             # as their own last mail is not after itself
             by = t.pop('by')
@@ -198,6 +203,20 @@ class App:
             out.append(t)
         out.sort(key=lambda t: -t['mtime'])
         return out
+
+    def tab_counts(self):
+        """Number of threads with new mail per list tab and for the You tab."""
+        counts = {}
+        for name in self.src.names:
+            rows = self.topics(list_name=name, pending=False, include_old=True)
+            counts[name] = sum(1 for t in rows if not t['mark'] and t['new'])
+        if self._emails():
+            mine_rows = self.topics(pending=False, mine=True)
+            counts['you'] = sum(
+                1 for t in mine_rows if not t['mark'] and t['new'])
+        else:
+            counts['you'] = 0
+        return counts
 
     @staticmethod
     def _new_since(by, emails, seen):
@@ -244,7 +263,7 @@ class App:
                    cf=self.cf.lookup([m['msgid'] for m in out['messages']],
                                      out.pop('cf_ids')),
                    cf_asked=self.src.archive != 'pg.ddx.io' or
-                   self.cf.asked(out['messages'][0]['msgid']))
+                   self.cf.asked(out['messages'][0]['msgid'], out['subject']))
         out['mark'], out['mark_auto'] = self._mark_of(
             self.store.marks().get(name, {}).get('mark'),
             [e['id'] for e in out['cf'] if e['via'] != 'mail'])
@@ -262,31 +281,15 @@ class App:
                                                                       ())))
         return {'topic': topic, 'mark': mark}
 
+    def _mail_fetching_threads(self):
+        return any(st.get('state') == 'syncing' and
+                   st.get('phase') == 'threads'
+                   for st in self.src.status().values())
+
     def _cf_phase(self, src, threads):
-        """The last part of a sync: ask about the CommitFest entry of the
-        threads with a patch.  threads: [(topic, root message-id, subject,
-        entry ids its mails link to, time of its last mail)].
-
-        A thread is asked about once, then again when it got new mail since
-        (a commit comes with a mail saying so) but not twice a day, and
-        once a week in any case.
-        """
-        now, day = self.src.now(), 86400
-
-        def due(t):
-            at = self.cf.idx['asked'].get(t[1], 0)
-            return not at or now - at > 7 * day or (
-                now - at > day and t[4] > at)
-
-        todo = [t for t in threads if due(t)]
-        src._set_status(phase='commitfest', done=0, total=len(todo))
-        for n, (_topic, root, subject, linked, _last) in enumerate(todo):
-            try:
-                self.cf.ask(root, subject, linked)
-            except Error as e:
-                if getattr(e, 'transient', False):
-                    raise           # the network is gone: stop here
-            src._set_status(done=n + 1)
+        """Queue CommitFest lookups for threads with a patch so mail sync
+        finishes immediately without waiting on CommitFest requests."""
+        self.cf.request_lookup(threads)
 
     def cf_lookup(self, topic):
         """Find the CommitFest entries of a thread by asking pg.ddx.io, at
@@ -294,7 +297,7 @@ class App:
         d = self.src.detail(topic)
         if self.src.archive == 'pg.ddx.io':
             self.cf.ask(d['messages'][0]['msgid'], d['subject'],
-                        d['cf_ids'])
+                        d['cf_ids'], by_title=True)
         return self.topic(topic)['cf']
 
     def activity(self, topic):
@@ -620,6 +623,154 @@ class App:
     def open_ref(self, ref, list_name=None, pin=True):
         """Fetch one thread by bug number, Message-ID or archive link."""
         return {'topic': self.src.open_ref(ref, list_name, bool(pin))}
+
+    def search_archive(self, query, list_name=None, limit=40, offset=0):
+        """Search the remote archive for threads matching query."""
+        return self.src.search(query, list_name, limit, offset)
+
+    def feed(self, list_name=None, query='', patch=False, mine=False,
+             offset=0, limit=40):
+        """On-demand paginated thread feed backed by pg.ddx.io and enriched
+        with local cache metadata (reviews, comments, patches, marks, new)."""
+        query = (query or '').strip() if isinstance(query, str) else ''
+        offset = max(0, int(offset or 0))
+        limit = max(1, min(int(limit or 40), 100))
+        emails = self._emails()
+        if mine and not emails:
+            # You tab requires an email to be set.
+            if not list_name:
+                return {'items': [], 'has_more': False, 'next_offset': 0}
+        local_all = self.topics(list_name=list_name, pending=False,
+                                mine=False, include_old=True)
+        local_by_name = {t['name']: t for t in local_all}
+        parts = []
+        if query:
+            parts.append(query)
+        if patch:
+            parts.append('filetype:patch')
+        if mine and emails:
+            if len(emails) == 1:
+                parts.append('from:' + next(iter(emails)))
+            else:
+                parts.append('(' + ' OR '.join(
+                    'from:' + e for e in sorted(emails)) + ')')
+        remote_q = ' '.join(parts) if parts else 'after:1996-01-01'
+
+        items = []
+        seen_names = set()
+        seen_bugs = set()
+        has_more = False
+        next_offset = offset
+
+        # On the first page of a "mine" / You view, include locally reviewed
+        # threads (comments, drafts, local patches) even if the user never
+        # sent a mail to the list for them.
+        if offset == 0 and mine:
+            q_low = query.lower()
+            for t in local_all:
+                if not t['mine'] or t['mark']:
+                    continue
+                if patch and not t['has_patches']:
+                    continue
+                if q_low:
+                    hay = ' '.join([t['name'], t['title'], t['subject'],
+                                    t.get('reporter') or '']).lower()
+                    if q_low not in hay:
+                        continue
+                seen_names.add(t['name'])
+                if t.get('bug'):
+                    seen_bugs.add(t['bug'])
+                items.append(t)
+
+        # Fetch remote page when online on pg.ddx.io (and when mine has an
+        # email or mine is False).
+        cf_batch = []
+        if not self.src.offline and self.src.archive == 'pg.ddx.io' and (
+                not mine or emails):
+            res = self.src.search(remote_q, list_name=list_name,
+                                  limit=limit, offset=offset)
+            has_more = bool(res.get('has_more'))
+            next_offset = int(res.get('next_offset', offset))
+            for r in res['results']:
+                topic = r.get('topic')
+                root = r.get('root') or r['ref']
+                local_row = local_by_name.get(topic) if topic else None
+                if local_row is not None:
+                    if local_row['mark']:
+                        continue
+                    if local_row['name'] in seen_names:
+                        continue
+                    seen_names.add(local_row['name'])
+                    if local_row.get('bug'):
+                        seen_bugs.add(local_row['bug'])
+                    items.append(local_row)
+                    cf_batch.append((local_row['name'], root,
+                                     local_row['subject'],
+                                     local_row.get('cf') or [],
+                                     local_row['mtime']))
+                    continue
+                bm = re.match(r'^BUG #(\d+)$', r.get('title') or '')
+                bug_num = int(bm.group(1)) if bm else None
+                if bug_num and bug_num in seen_bugs:
+                    continue
+                name = 'archive:' + r['ref']
+                if name in seen_names:
+                    continue
+                seen_names.add(name)
+                if bug_num:
+                    seen_bugs.add(bug_num)
+                cf_ids = [e['id'] for e in self.cf.lookup(
+                    [x for x in (r['ref'], root) if x])]
+                items.append({
+                    'name': name,
+                    'remote': True,
+                    'pending': True,
+                    'ref': r['ref'],
+                    'title': r.get('title') or '',
+                    'subject': r.get('subject') or r['ref'],
+                    'status': '',
+                    'mtime': r.get('mtime') or 0,
+                    'has_patches': bool(patch),
+                    'bug': bug_num,
+                    'reporter': r.get('author') or '',
+                    'replies': None,
+                    'last_author': r.get('author') or 'unknown',
+                    'list': r.get('list') or list_name or '',
+                    'cf': cf_ids,
+                    'open_threads': 0,
+                    'mark': None,
+                    'mark_auto': False,
+                    'mine': bool(mine),
+                    'new': 0,
+                })
+                cf_batch.append((name, root, r.get('subject') or '',
+                                 cf_ids, r.get('mtime') or 0))
+            if cf_batch:
+                self.cf.request_lookup(cf_batch)
+        elif offset == 0 and not mine:
+            # Offline or postgresql.org fallback
+            q_low = query.lower()
+            for t in local_all:
+                if t['mark']:
+                    continue
+                if patch and not t['has_patches']:
+                    continue
+                if q_low:
+                    hay = ' '.join([t['name'], t['title'], t['subject'],
+                                    t.get('reporter') or '']).lower()
+                    if q_low not in hay:
+                        continue
+                items.append(t)
+
+        if mine:
+            items.sort(key=lambda t: (0 if t.get('new') else 1, -t['mtime']))
+        else:
+            items.sort(key=lambda t: -t['mtime'])
+        return {
+            'items': items,
+            'has_more': has_more,
+            'next_offset': next_offset,
+        }
 
     # ---------------------------------------------------- text for agents
 

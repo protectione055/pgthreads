@@ -113,15 +113,40 @@ class Handler(BaseHTTPRequestHandler):
         if p == '/api/config':
             return self._json({'lists': app.src.names,
                                'archive': app.src.archive,
+                               'auto_sync': bool(getattr(app.src, 'auto_sync',
+                                                         False)),
                                'version': __version__, 'me': app.me()})
         if p == '/api/rev':
-            return self._json({'rev': app.rev(), 'sync': app.src.status(),
+            return self._json({'rev': app.rev(), 'cf_rev': app.cf.rev(),
+                               'sync': app.src.status(),
                                'cf': app.cf.status(),
+                               'tab_counts': app.tab_counts(),
                                'version': __version__})
         if p == '/api/topics':
             return self._json(app.topics(q.get('q'), q.get('list'),
                                          pending=True,
                                          mine=q.get('mine') == '1'))
+        if p == '/api/search':
+            try:
+                limit = int(q['limit']) if 'limit' in q else 40
+                offset = int(q['offset']) if 'offset' in q else 0
+            except ValueError:
+                raise HttpError(400, 'limit and offset must be integers')
+            return self._json(app.search_archive(q.get('q'), q.get('list'),
+                                                 limit, offset))
+        if p == '/api/feed':
+            try:
+                limit = int(q['limit']) if 'limit' in q else 40
+                offset = int(q['offset']) if 'offset' in q else 0
+            except ValueError:
+                raise HttpError(400, 'limit and offset must be integers')
+            return self._json(app.feed(
+                list_name=q.get('list') or None,
+                query=q.get('q') or '',
+                patch=q.get('patch') == '1',
+                mine=q.get('mine') == '1',
+                offset=offset,
+                limit=limit))
         if p == '/api/topic':
             return self._json(app.topic(q['name']))
         if p == '/api/activity':
