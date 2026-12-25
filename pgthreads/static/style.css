@@ -154,7 +154,6 @@ dialog pre { background: var(--bg2); border: 1px solid var(--line); border-radiu
 .sync.bad { color: var(--bad); border: 1px solid var(--bad); border-radius: 6px; padding: 6px 8px; overflow-wrap: anywhere; }
 .sync button { font-size: 12px; padding: 2px 10px; }
 .check { margin: 3px 2px; }
-#count { font-size: 11px; margin: 6px 2px; }
 .topic .m { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge.patch { background: var(--ok); color: #fff; }
 .banner.local { border-left-color: var(--warn); }
@@ -199,8 +198,10 @@ dialog .banner { margin: 10px 0; }
 pre.draft { max-height: 46vh; font: 12px/1.5 var(--mono); tab-size: 8; }
 dialog .meta { margin: 10px 0; }
 .lists { display: flex; gap: 4px; margin-bottom: 10px; }
-.lists button { flex: 1; font-weight: 600; background: var(--bg); }
+.lists button { position: relative; flex: 1; font-weight: 600; background: var(--bg); }
 .lists button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.lists button .tab-dot { position: absolute; top: 4px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); pointer-events: none; }
+.lists button.on .tab-dot { box-shadow: 0 0 0 1.5px var(--accent); }
 .sync.part { color: var(--warn); }
 .sync.cf { border-top: 1px dashed var(--line); padding-top: 6px; }
 .sync.cf.bad { border: 1px solid var(--bad); padding: 6px 8px; }
@@ -210,7 +211,6 @@ dialog .meta { margin: 10px 0; }
 .mail.mine { border-color: var(--ok); }
 .mail.mine .mail-head { background: var(--add); }
 .replyto { font-size: 12px; }
-.topic.pending .n, .topic.pending .s { color: var(--dim); }
 .topic.busy { opacity: .45; cursor: progress; }
 .badge.mark-ignored, .tag.mark-ignored { background: var(--bg3); color: var(--dim); border-color: var(--line); }
 .badge.mark-committed, .tag.mark-committed { background: var(--ok); color: #fff; border-color: var(--ok); }
@@ -262,4 +262,3 @@ table.syms .sym:hover { color: var(--accent); text-decoration: underline; }
 .topic.fresh .n { font-weight: 700; }
 .mail.fresh { border-color: var(--bad); }
 .banner.fresh { border-left-color: var(--bad); }
-.lists button .badge { margin-left: 6px; }

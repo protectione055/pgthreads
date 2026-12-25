@@ -8,7 +8,12 @@ const BIG_DIFF = 3000;
 
 const S = {
   cfg: null, topics: [], filter: '', topic: null, detail: null,
-  act: { threads: [] }, rev: -1, ps: new Map(), route: null, seq: 0,
+  act: { threads: [] }, rev: -1, cfRev: -1, pendingCfRev: null,
+  topicDirty: null,
+  ps: new Map(), route: null, seq: 0, navSeq: 0, openingRef: null,
+  tabCounts: {},
+  feed: { key: '', items: [], hasMore: false, nextOffset: 0, loading: false, error: null },
+  feedSeq: 0, feedTimer: null,
   openThreads: new Set(), sync: null, syncAll: {}, cf: null, list: null,
   fresh: new Set(),     // mails that were new when the open thread was read
   mine: [],             // the threads the user wrote in, on every list
@@ -189,10 +194,12 @@ function go(topic, tab, params) {
 }
 
 async function route() {
+  const nav = ++S.navSeq;
   const r = parseHash();
   S.route = r;
   if (!r.topic) {
     S.topic = null;
+    S.topicDirty = null;
     S.detail = null;
     S.fresh = new Set();
     renderSidebar();
@@ -200,7 +207,7 @@ async function route() {
     return;
   }
   if (S.topic !== r.topic || !S.detail) {
-    if (S.topic !== r.topic) S.fresh = new Set();
+    if (S.topic !== r.topic) { S.fresh = new Set(); S.topicDirty = null; }
     S.topic = r.topic;
     S.detail = null;
     S.ps.clear();
@@ -209,11 +216,12 @@ async function route() {
     try {
       const [d, a] = await Promise.all([
         api('/api/topic?name=' + enc(r.topic)), api('/api/activity?topic=' + enc(r.topic))]);
-      if (S.topic !== r.topic) return;
+      if (S.topic !== r.topic || nav !== S.navSeq) return;
       S.detail = d;
       S.act = a;
       markSeen(d);
     } catch (e) {
+      if (S.topic !== r.topic || nav !== S.navSeq) return;
       $('#main').replaceChildren(h('div', { class: 'error' }, String(e.message || e)));
       return;
     }
@@ -235,9 +243,9 @@ function findCf(topic) {
     S.detail.cf = cf;
     if (!changed) return;
     // an entry that is Committed also sets the thread aside: read it again
-    await syncActivity();
-    if (!hasDraft()) await renderTopic(true);
-  }).catch(() => { /* the entry is a nicety; the thread is already there */ });
+    const ok = await syncActivity(true);
+    if (ok && !hasDraft()) await renderTopic(true, true);
+  }).catch(() => { d.cf_asked = false; });
 }
 
 // Opening a thread tells the server that its mail was seen, so the list stops
@@ -250,44 +258,88 @@ function markSeen(d) {
   if (d.seen != null && d.seen >= last) return;
   d.seen = last;
   api('/api/seen', { topic: d.name, ts: last }).then(() => {
-    const rows = S.topics.concat(S.mine).filter(t => t.name === d.name && t.new);
-    for (const row of rows) row.new = 0;
-    if (rows.length) { renderLists(); renderSidebar(); }
+    const rows = S.topics.concat(S.mine, S.feed.items).filter(t => t.name === d.name && t.new);
+    if (rows.length) {
+      for (const row of rows) row.new = 0;
+      if (S.tabCounts) {
+        for (const lst of d.lists || []) {
+          if (S.tabCounts[lst] > 0) S.tabCounts[lst]--;
+        }
+        if (S.mine.some(t => t.name === d.name) && S.tabCounts[YOU] > 0) S.tabCounts[YOU]--;
+      }
+      renderLists();
+      renderSidebar();
+    }
   }).catch(() => { /* a convenience: the thread is shown all the same */ });
 }
 
+let topicsSeq = 0;
+
 async function loadTopics() {
+  const reqList = S.list;
+  const seq = ++topicsSeq;
   try {
     const mine = me().email ? api('/api/topics?mine=1') : Promise.resolve([]);
-    if (S.list === YOU) S.topics = S.mine = await mine;
-    else [S.topics, S.mine] = await Promise.all([api('/api/topics?list=' + enc(S.list)), mine]);
-  } catch (e) { toast(String(e.message || e), true); }
-  renderLists();
+    let topics, mineRows;
+    if (reqList === YOU) topics = mineRows = await mine;
+    else [topics, mineRows] = await Promise.all([api('/api/topics?list=' + enc(reqList)), mine]);
+    if (seq !== topicsSeq || reqList !== S.list) return false;
+    S.topics = topics;
+    S.mine = mineRows;
+    renderLists();
+    return true;
+  } catch (e) {
+    if (seq === topicsSeq && reqList === S.list) toast(String(e.message || e), true);
+    return false;
+  }
 }
 
-// Threads of the user that got mail since they last looked: the number on
-// the "you" tab and in the title of the browser tab.
-const alerts = () => S.mine.filter(t => !t.mark && t.new).length;
+// Total threads with new mail across tabs (used in browser tab title).
+const alerts = () => {
+  if (S.tabCounts && S.tabCounts[YOU] != null) return S.tabCounts[YOU];
+  return S.mine.filter(t => !t.mark && t.new).length;
+};
 
-async function syncActivity() {
-  if (!S.topic) return;
+function mergeLocalIntoFeed() {
+  if (!S.feed.items.length) return;
+  const byName = new Map();
+  for (const t of S.topics.concat(S.mine)) byName.set(t.name, t);
+  let changed = false;
+  S.feed.items = S.feed.items.map(it => {
+    const hit = byName.get(it.name);
+    if (hit) { changed = true; return hit; }
+    return it;
+  }).filter(it => !it.mark);
+  if (changed) renderSidebar();
+}
+
+async function syncActivity(autoRefresh) {
+  if (!S.topic) return false;
   const topic = S.topic;
   const [d, a] = await Promise.all([
     api('/api/topic?name=' + enc(topic)), api('/api/activity?topic=' + enc(topic))]);
-  if (S.topic !== topic) return;
+  if (S.topic !== topic) return false;
+  if (autoRefresh && hasDraft()) {
+    $('#refresh-pill').hidden = false;
+    return false;
+  }
   // Patch sets can change under us: new mail, or a patch an agent submitted.
   if (!S.detail || JSON.stringify(S.detail.sets) !== JSON.stringify(d.sets)) S.ps.clear();
   S.detail = d;
   S.act = a;
-  S.rev = a.rev;
   markSeen(d);
-  await loadTopics();
+  const loaded = await loadTopics();
+  if (loaded) S.rev = a.rev;
   renderSidebar();
+  return loaded;
 }
 
-async function afterWrite() {
-  await syncActivity();
-  await renderTopic(true);
+async function afterWrite(autoRefresh) {
+  const ok = await syncActivity(autoRefresh);
+  if (autoRefresh && !ok) return false;
+  const rendered = await renderTopic(true, autoRefresh);
+  if (!rendered && autoRefresh) $('#refresh-pill').hidden = false;
+  return ok && rendered;
 }
 
 async function reloadTopic() {
@@ -311,22 +363,47 @@ async function poll() {
   // the server was upgraded under this page: its script no longer fits
   if (r.version && S.cfg.version && r.version !== S.cfg.version) { location.reload(); return; }
   takeStatus(r);
+  renderLists();
   renderSync();
-  if (r.rev === S.rev) return;
+  const cfMoved = r.cf_rev != null && r.cf_rev !== S.cfRev;
+  if (r.rev === S.rev && !cfMoved) return;
   // rev is "<comments>.<mail cache>".  While the list is syncing the second
-  // part moves all the time, so only redraw an open bug when its own row or
-  // its comments changed.
+  // part moves all the time, so only redraw an open bug when its own row,
+  // its comments, or CommitFest data changed.
   const commentsMoved = String(r.rev).split('.')[0] !== String(S.rev).split('.')[0];
+  const prevTopic = S.topic;
   const before = topicSig();
-  await loadTopics();
+  const loaded = await loadTopics();
+  if (!loaded) return;
+  mergeLocalIntoFeed();
   renderSidebar();
+  if (S.topic !== prevTopic) return;
   if (S.topic && S.detail) {
-    if (!commentsMoved && before === topicSig()) { S.rev = r.rev; return; }
+    if (!commentsMoved && !cfMoved && S.topicDirty !== S.topic && before === topicSig()) {
+      S.rev = r.rev;
+      if (r.cf_rev != null) S.cfRev = r.cf_rev;
+      return;
+    }
+    S.topicDirty = S.topic;
     // Do not redraw under someone who is typing; offer a refresh instead.
-    if (hasDraft()) { $('#refresh-pill').hidden = false; return; }
-    await afterWrite();
+    if (hasDraft()) {
+      S.pendingCfRev = r.cf_rev != null ? r.cf_rev : S.cfRev;
+      $('#refresh-pill').hidden = false;
+      return;
+    }
+    const updated = await afterWrite(true);
+    if (!updated) {
+      if (r.cf_rev != null) S.pendingCfRev = r.cf_rev;
+      return;
+    }
+    S.topicDirty = null;
+    if (r.cf_rev != null) S.cfRev = r.cf_rev;
+    S.pendingCfRev = null;
   } else {
+    S.topicDirty = null;
     S.rev = r.rev;
+    if (r.cf_rev != null) S.cfRev = r.cf_rev;
+    S.pendingCfRev = null;
     if (!S.topic) renderHome();
   }
 }
@@ -346,47 +423,49 @@ function takeStatus(r) {
   S.syncAll = r.sync;
   S.sync = syncOf(r.sync);
   S.cf = r.cf;
+  if (r.tab_counts) S.tabCounts = r.tab_counts;
 }
 
 function syncText() {
   const st = S.sync;
   if (!st) return null;
   if (st.state === 'syncing') {
-    return { cls: '', text: st.phase === 'list' ? 'Reading the list index… ' + st.done + ' mails so far'
-      : st.phase === 'patches' ? 'Fetching patches… ' + st.done + ' of ' + st.total + ' threads'
-        : st.phase === 'threads' ? 'Reading threads… placed ' + st.done + ' of ' + st.total + ' new mails'
-        : st.phase === 'commitfest' ? 'The list is up to date. Checking CommitFest entries… ' + st.done + ' of ' + st.total
-          : 'Starting to sync…' };
+    return { cls: '', text: st.phase === 'patches' ? 'Fetching patches… ' + st.done + ' of ' + st.total + ' threads'
+        : st.phase === 'threads' ? 'Loading threads… ' + st.done + ' of ' + st.total
+          : 'Syncing…' };
   }
-  // when the list was last read, also when that sync did not get to the end
   const at = Math.max(st.synced_at || 0, st.checked_at || 0);
-  const when = at ? 'Synced ' + agoLong(at) : '';
   const part = at && (st.synced_at || 0) < (st.checked_at || 0);
   if (st.error) {
-    return { cls: 'bad', text: 'Sync failed: ' + st.error + '. ' + (st.threads
-      ? 'Showing the ' + st.threads + ' threads in the cache' + (at ? ', last synced ' + agoLong(at) + '.' : '.')
-      : 'Nothing is cached yet.') };
+    return { cls: 'bad', text: 'Sync failed: ' + st.error + '.' };
   }
-  if (st.offline) return { cls: '', text: 'Offline: showing the cache only' + (at ? ', synced ' + agoLong(at) : '') + '.' };
-  if (at) return { cls: part ? 'part' : '', text: when + (part ? ', but not all threads were read. Click Sync to go on.' : '') };
+  if (st.offline) return { cls: '', text: 'Offline: showing the cache only.' };
+  if (at) return { cls: part ? 'part' : '', text: part ? 'Sync incomplete. Click Sync to continue.' : 'Up to date.' };
   return { cls: '', text: 'Not synced yet. Click Sync to read ' + st.list + '.' };
 }
 
 function renderSync() {
   const box = $('#sync');
+  if (S.cfg && S.cfg.auto_sync) {
+    box.hidden = true;
+    renderCf();
+    const home = $('#home-sync');
+    if (home) home.replaceWith(homeSync());
+    return;
+  }
   const t = syncText();
   box.hidden = !t;
   if (!t) return;
   const busy = S.sync.state === 'syncing';
   box.className = 'sync ' + t.cls;
-  box.title = S.sync.synced_at || S.sync.checked_at
-    ? 'Last synced ' + new Date(1000 * Math.max(S.sync.synced_at || 0, S.sync.checked_at || 0)).toLocaleString() : '';
+  box.title = '';
   box.replaceChildren(h('span', { class: 'grow' }, t.text),
     S.sync.offline ? null : h('button', { disabled: busy, title: 'Read new mail on ' + (S.list === YOU ? 'all lists' : S.list) + ' from ' + S.cfg.archive + ' now', onclick: () => run(async () => {
       for (const name of S.list === YOU ? S.cfg.lists : [S.list]) S.syncAll = await api('/api/sync', { list: name });
       S.sync = syncOf(S.syncAll);
       S.sync.state = 'syncing';
       renderSync();
+      schedulePoll(500);
     }) }, busy ? 'Syncing' : 'Sync'));
   renderCf();
   const home = $('#home-sync');
@@ -394,8 +473,10 @@ function renderSync() {
 }
 
 function homeSync() {
+  if (S.cfg && S.cfg.auto_sync) return h('div', { id: 'home-sync' });
+  const st = S.sync;
   const t = syncText();
-  if (!t) return h('div', { id: 'home-sync' });
+  if (!t || !st || (st.state !== 'syncing' && !st.error && t.cls !== 'part')) return h('div', { id: 'home-sync' });
   return h('div', { id: 'home-sync', class: t.cls === 'bad' ? 'error' : 'banner' }, t.text,
     t.cls === 'bad' ? ' Check the network, then click Sync.' : null);
 }
@@ -403,9 +484,12 @@ function homeSync() {
 // The CommitFest index: which entry belongs to which thread.
 function renderCf() {
   const box = $('#cf');
-  // pg.ddx.io is asked about each thread as it is opened; only the
-  // postgresql.org source needs an index built by hand
-  const st = S.cfg.archive === 'pg.ddx.io' ? null : S.cf;
+  const st = S.cf;
+  if (S.cfg.archive === 'pg.ddx.io') {
+    // CommitFest lookups run silently in the background on pg.ddx.io.
+    box.hidden = true;
+    return;
+  }
   box.hidden = !st;
   if (!st) return;
   const busy = st.state === 'syncing';
@@ -413,7 +497,7 @@ function renderCf() {
   if (busy) text = st.total ? 'Reading CommitFest entries… ' + st.done + ' of ' + st.total : 'Reading the CommitFest…';
   else if (st.error) text = 'CommitFest: ' + st.error;
   else if (st.indexed < st.entries) text = 'CommitFest: ' + st.indexed + ' of ' + st.entries + ' entries read. Click Sync to go on.';
-  else if (st.synced_at) text = 'CommitFest: ' + st.entries + ' entries, synced ' + agoLong(st.synced_at);
+  else if (st.synced_at) text = 'CommitFest: ' + st.entries + ' entries';
   else text = 'CommitFest entries are shown only when a mail links to one.';
   box.className = 'sync cf' + (st.error ? ' bad' : '');
   box.replaceChildren(h('span', { class: 'grow' }, text),
@@ -445,49 +529,177 @@ function meDialog(after) {
     S.cfg.me = await api('/api/me', { email: email.value });
     renderMe();
     await loadTopics();
-    renderSidebar();
+    if (useRemoteFeed()) loadFeed(true);
+    else renderSidebar();
+    if (!S.topic) renderHome();
     if (S.topic && S.detail) await afterWrite();
     if (after) { await after(); return true; }
   }, true]]);
   email.focus();
 }
 
-async function readNow(ref, row, list) {
-  if (row.classList.contains('busy')) return;
-  row.classList.add('busy');
+async function readNow(ref, row, list, pin = false) {
+  if (row && row.classList.contains('busy')) return;
+  if (row) row.classList.add('busy');
+  const nav = ++S.navSeq;
   try {
-    const out = await api('/api/open', { ref, list, pin: false });
+    const out = await api('/api/open', { ref, list, pin });
     await loadTopics();
-    go(out.topic);
+    mergeLocalIntoFeed();
+    renderSidebar();
+    if (nav === S.navSeq) go(out.topic);
   } catch (e) {
-    toast(String(e.message || e), true);
-    row.classList.remove('busy');
+    if (nav === S.navSeq) toast(String(e.message || e), true);
+    if (row) row.classList.remove('busy');
   }
+}
+
+function parseArchiveRef(raw) {
+  const bugsHere = S.list === 'pgsql-bugs' || (S.list === YOU && S.cfg.lists.includes('pgsql-bugs'));
+  const num = bugsHere ? raw.match(/^(?:bug\s*)?#?\s*(\d{3,7})$/i) : null;
+  const isRef = !!(num || raw.includes('/message-id/') || /^<?[^\s<>@]+@[^\s<>@]+>?$/.test(raw));
+  return { num, isRef };
+}
+
+async function openArchiveRef(raw, num) {
+  if (S.openingRef) return;
+  const nav = ++S.navSeq;
+  S.openingRef = raw;
+  renderSidebar();
+  try {
+    const out = await api('/api/open', { ref: raw, list: num ? 'pgsql-bugs' : S.list === YOU ? undefined : S.list });
+    if ($('#q').value.trim() === raw) {
+      $('#q').value = '';
+      S.filter = '';
+    }
+    await loadTopics();
+    if (nav === S.navSeq) go(out.topic);
+  } finally {
+    S.openingRef = null;
+    renderSidebar();
+  }
+}
+
+function feedParams() {
+  const raw = $('#q').value.trim();
+  const patch = $('#only-patches').checked;
+  const mine = S.list === YOU || $('#only-mine').checked;
+  const list = S.list === YOU ? '' : S.list;
+  return { raw, patch, mine, list, key: JSON.stringify({ list, raw, patch, mine }) };
+}
+
+function useRemoteFeed() {
+  if (!S.cfg || S.cfg.archive !== 'pg.ddx.io' || (S.sync && S.sync.offline)) return false;
+  if (S.list === YOU && !me().email) return false;
+  if ($('#only-noreply').checked || $('#only-new').checked || $('#only-aside').checked) return false;
+  const raw = $('#q').value.trim();
+  if (raw && parseArchiveRef(raw).isRef) return false;
+  return true;
+}
+
+function resetFeed() {
+  clearTimeout(S.feedTimer);
+  S.feedTimer = null;
+  S.feedSeq++;
+  S.feed = { key: '', items: [], hasMore: false, nextOffset: 0, loading: false, error: null };
+}
+
+async function loadFeed(reset = true) {
+  clearTimeout(S.feedTimer);
+  S.feedTimer = null;
+  if (!useRemoteFeed()) { renderSidebar(); return; }
+  const p = feedParams();
+  if (reset) {
+    S.feed = { key: p.key, items: [], hasMore: false, nextOffset: 0, loading: true, error: null };
+  } else {
+    if (S.feed.loading || !S.feed.hasMore || S.feed.key !== p.key) return;
+    S.feed.loading = true;
+    S.feed.error = null;
+  }
+  const seq = ++S.feedSeq;
+  renderSidebar();
+  try {
+    const q = new URLSearchParams();
+    if (p.list) q.set('list', p.list);
+    if (p.raw) q.set('q', p.raw);
+    if (p.patch) q.set('patch', '1');
+    if (p.mine) q.set('mine', '1');
+    q.set('offset', String(S.feed.nextOffset));
+    q.set('limit', '40');
+    const out = await api('/api/feed?' + q.toString());
+    if (seq !== S.feedSeq) return;
+    const incoming = out.items || [];
+    if (reset) {
+      S.feed.items = incoming;
+    } else {
+      const seen = new Set(S.feed.items.map(t => t.name));
+      for (const it of incoming) {
+        if (!seen.has(it.name)) { seen.add(it.name); S.feed.items.push(it); }
+      }
+    }
+    S.feed.hasMore = !!out.has_more;
+    S.feed.nextOffset = out.next_offset || 0;
+    S.feed.loading = false;
+  } catch (e) {
+    if (seq !== S.feedSeq) return;
+    S.feed.loading = false;
+    S.feed.error = String(e.message || e);
+  }
+  renderSidebar();
+}
+
+function scheduleFeed(delay = 350) {
+  clearTimeout(S.feedTimer);
+  S.feedTimer = null;
+  if (!useRemoteFeed()) { renderSidebar(); return; }
+  S.feedTimer = setTimeout(() => loadFeed(true), delay);
 }
 
 function renderLists() {
   const n = alerts();
-  $('#lists').replaceChildren(...S.cfg.lists.concat(YOU).map(name => h('button', {
-    class: name === S.list ? 'on' : '',
-    title: name !== YOU ? 'Show ' + name : 'The threads you wrote in, on every list' +
-      (n ? '. ' + n + (n === 1 ? ' has' : ' have') + ' mail you have not seen.' : ''),
-    onclick: () => run(async () => {
-      if (name === S.list) return;
-      S.list = name;
-      ls.set('pgthreads.list', name);
-      S.sync = syncOf(S.syncAll);
-      renderLists();
-      renderSync();
-      await loadTopics();
-      renderSidebar();
-      if (!S.topic) renderHome();
-    }),
-  }, name.replace(/^pgsql-/, ''), name === YOU && n ? h('span', { class: 'badge new' }, n) : null)));
+  const tabCount = name => {
+    if (name === YOU && !me().email) return 0;
+    if (S.tabCounts && S.tabCounts[name] != null) return S.tabCounts[name];
+    return name === YOU ? n : 0;
+  };
+  $('#lists').replaceChildren(...S.cfg.lists.concat(YOU).map(name => {
+    const cnt = tabCount(name);
+    return h('button', {
+      class: name === S.list ? 'on' : '',
+      title: name !== YOU ? 'Show ' + name + (cnt ? ' (' + cnt + ' with new mail)' : '')
+        : 'The threads you wrote in or reviewed, on every list' +
+          (cnt ? '. ' + cnt + (cnt === 1 ? ' has' : ' have') + ' mail you have not seen.' : ''),
+      onclick: () => run(async () => {
+        if (name === S.list) return;
+        S.list = name;
+        S.topics = [];
+        resetFeed();
+        ls.set('pgthreads.list', name);
+        S.sync = syncOf(S.syncAll);
+        renderLists();
+        renderSync();
+        renderSidebar();
+        await loadTopics();
+        if (useRemoteFeed()) loadFeed(true);
+        else renderSidebar();
+        if (!S.topic) renderHome();
+      }),
+    }, name.replace(/^pgsql-/, ''), cnt ? h('span', { class: 'tab-dot', 'aria-label': cnt + ' new' }) : null);
+  }));
   $('#lists').hidden = false;
-  document.title = (n ? '(' + n + ') ' : '') + 'pgthreads';
+  const totalNew = Object.values(S.tabCounts || {}).reduce((a, b) => a + b, 0) || n;
+  document.title = (totalNew ? '(' + totalNew + ') ' : '') + 'pgthreads';
 }
 
 function renderSidebar() {
+  if (S.list === YOU && !me().email) {
+    $('#aside-count').textContent = '';
+    $('#new-count').textContent = '';
+    $('#topics').replaceChildren(h('div', { class: 'empty' },
+      'Add your email to see the threads you wrote in. ',
+      h('button', { class: 'link', onclick: () => meDialog() }, 'Add your email')));
+    return;
+  }
   const noReply = $('#only-noreply').checked, patches = $('#only-patches').checked, mine = $('#only-mine').checked;
   const aside = $('#only-aside').checked, fresh = $('#only-new').checked;
   const f = S.filter;
@@ -497,75 +709,70 @@ function renderSidebar() {
   $('#aside-count').textContent = nAside ? ' (' + nAside + ')' : '';
   const nNew = S.topics.filter(t => !t.mark && t.new).length;
   $('#new-count').textContent = nNew ? ' (' + nNew + ')' : '';
-  const rows = S.topics.filter(t => !!t.mark === aside &&
-    (!noReply || t.replies === 0) && (!patches || t.has_patches) && (!mine || t.mine) && (!fresh || t.new) &&
-    (!f || [t.name, t.title, t.subject, t.reporter || ''].join(' ').toLowerCase().includes(f)));
-  const shown = S.topics.filter(t => !!t.mark === aside).length;
-  if (S.list === YOU) rows.sort((a, b) => !!b.new - !!a.new || b.mtime - a.mtime);
+  const raw = $('#q').value.trim();
+  const { num, isRef } = parseArchiveRef(raw);
+  const showOpenRef = isRef && !(num && S.topics.some(t => t.bug === +num[1]));
+  const remoteMode = useRemoteFeed();
+  let listRows;
+  if (remoteMode) {
+    listRows = S.feed.items;
+  } else {
+    listRows = S.topics.filter(t => !!t.mark === aside &&
+      (!noReply || t.replies === 0) && (!patches || t.has_patches) && (!mine || t.mine) && (!fresh || t.new) &&
+      (!f || [t.name, t.title, t.subject, t.reporter || ''].join(' ').toLowerCase().includes(f)));
+    if (S.list === YOU) listRows.sort((a, b) => !!b.new - !!a.new || b.mtime - a.mtime);
+  }
   const box = $('#topics');
-  box.replaceChildren(...rows.slice(0, 500).map(t => {
+  box.replaceChildren(...listRows.slice(0, 500).map(t => {
     const subject = t.title ? t.subject.replace(/^BUG #\d+:\s*/, '') : t.subject;
-    // a thread the list index showed but that was not read yet: one click
-    // reads it now, ahead of the sync
+    // a thread that was not loaded yet: one click loads it now
     const attrs = t.pending ? {
-      class: 'topic pending', href: '#', title: 'Seen on the list, not read yet. Click to read it now.',
-      onclick: e => { e.preventDefault(); readNow(t.ref, e.currentTarget, t.list); },
+      class: 'topic pending', href: '#', title: t.remote ? 'Click to load this thread.' : 'Not loaded yet. Click to load.',
+      onclick: e => { e.preventDefault(); readNow(t.ref, e.currentTarget, t.list, !!t.remote); },
     } : { class: 'topic' + (t.name === S.topic ? ' on' : '') + (t.new ? ' fresh' : ''), href: href(t.name) };
     return h('a', attrs,
       h('div', { class: 'n' }, t.title || subject,
-        t.pending ? h('span', { class: 'badge' }, 'not read yet') : null,
+        t.pending && !t.remote ? h('span', { class: 'badge' }, 'not loaded') : null,
         t.new ? h('span', { class: 'badge new', title: t.mine
           ? 'Mail from others since you last wrote in this thread or opened it'
           : 'Mail since you last opened this thread' }, t.new + ' new') : null,
         t.mark ? h('span', { class: 'badge mark-' + t.mark,
           title: t.mark_auto ? 'Its CommitFest entry is Committed' : 'You set it aside' }, t.mark) : null,
         t.has_patches ? h('span', { class: 'badge patch', title: 'has a patch' }, 'patch') : null,
-        t.cf.length ? h('span', { class: 'badge cf', title: 'CommitFest entry #' + t.cf.join(', #') }, 'CF') : null,
-        t.mine && S.list !== YOU ? h('span', { class: 'badge mine', title: 'you wrote in this thread' }, 'you') : null,
+        t.cf && t.cf.length ? h('span', { class: 'badge cf', title: 'CommitFest entry #' + t.cf.join(', #') }, 'CF') : null,
+        t.mine && S.list !== YOU ? h('span', { class: 'badge mine', title: 'you wrote in or reviewed this thread' }, 'you') : null,
         t.open_threads ? h('span', { class: 'badge open', title: 'open comment threads' }, t.open_threads) : null),
       t.title ? h('div', { class: 's' }, subject) : null,
       h('div', { class: 'm' }, (S.list === YOU ? t.list.replace(/^pgsql-/, '') + ' · ' : '') + (t.reporter || t.last_author) +
         (t.replies == null ? '' : ' · ' + (t.replies ? t.replies + (t.replies === 1 ? ' reply' : ' replies') : 'no replies')) +
-        ' · ' + ago(t.mtime)));
+        (t.mtime ? ' · ' + ago(t.mtime) : '')));
   }));
-  $('#count').textContent = rows.length + ' of ' + shown + (aside ? ' threads set aside' : ' threads');
+  const loading = remoteMode && (S.feed.loading || !!S.feedTimer);
   // A Message-ID or archive link in the search box can be fetched; on
   // pgsql-bugs a bug number too.
-  const raw = $('#q').value.trim();
-  const bugsHere = S.list === 'pgsql-bugs' || (S.list === YOU && S.cfg.lists.includes('pgsql-bugs'));
-  const num = bugsHere ? raw.match(/^(?:bug\s*)?#?\s*(\d{3,7})$/i) : null;
-  const ref = num || raw.includes('/message-id/') || /^<?[^\s<>@]+@[^\s<>@]+>?$/.test(raw);
-  if (ref && !(num && S.topics.some(t => t.bug === +num[1]))) {
-    box.prepend(h('button', { class: 'open-ref', onclick: e => run(async () => {
-      e.target.disabled = true;
-      e.target.textContent = 'Fetching…';
-      try {
-        const out = await api('/api/open', { ref: raw, list: num ? 'pgsql-bugs' : S.list === YOU ? undefined : S.list });
-        $('#q').value = '';
-        S.filter = '';
-        await loadTopics();
-        go(out.topic);
-      } finally { e.target.disabled = false; renderSidebar(); }
-    }) }, num ? 'Open BUG #' + num[1] + ' from the archive' : 'Open this thread from the archive'));
+  if (showOpenRef) {
+    const fetching = S.openingRef === raw;
+    box.prepend(h('button', {
+      class: 'open-ref',
+      disabled: !!S.openingRef,
+      onclick: () => run(() => openArchiveRef(raw, num)),
+    }, fetching ? (num ? 'Fetching BUG #' + num[1] + '…' : 'Fetching…')
+      : (num ? 'Open BUG #' + num[1] + ' from the archive (Enter)' : 'Open this thread from the archive (Enter)')));
   }
-  if (!rows.length) {
-    put(box, h('div', { class: 'empty' }, !S.topics.length ? 'No threads yet.'
-      : aside && !nAside ? 'Nothing is set aside. Open a thread and use Ignore or Mark committed to take it out of the list.'
+  if (!listRows.length && !showOpenRef) {
+    put(box, h('div', { class: 'empty' }, loading ? 'Loading…'
+      : remoteMode && S.feed.error ? S.feed.error
       : (mine || S.list === YOU) && !me().email ? ['Add your email to see the threads you wrote in. ',
-        h('button', { class: 'link', onclick: () => meDialog() }, 'Add it')] : 'Nothing matches.'));
-  } else if (rows.length > 500) put(box, h('div', { class: 'dim' }, (rows.length - 500) + ' more, narrow the search.'));
-  if (S.list === YOU && rows.length) {
-    put(box, h('div', { class: 'older' }, 'These are the threads you wrote in, from what was read of each list.'));
-  } else if (S.sync && !S.sync.offline && !raw && S.list !== YOU) {
-    const busy = S.sync.state === 'syncing';
-    put(box, h('div', { class: 'older' }, 'These are the threads with mail in the last ' + S.sync.days + ' days. ',
-      h('button', { class: 'link', disabled: busy, onclick: () => run(async () => {
-        S.syncAll = await api('/api/sync', { list: S.list, days: S.sync.days + S.sync.step });
-        S.sync = S.syncAll[S.list];
-        S.sync.state = 'syncing';
-        renderSync();
-        renderSidebar();
-      }) }, 'Go ' + S.sync.step + ' days further back')));
+        h('button', { class: 'link', onclick: () => meDialog() }, 'Add it')]
+      : !remoteMode && !S.topics.length ? 'No threads yet.'
+      : aside && !nAside ? 'Nothing is set aside. Open a thread and use Ignore or Mark committed to take it out of the list.'
+      : 'Nothing matches.'));
+  } else if (remoteMode && S.feed.loading) {
+    put(box, h('div', { class: 'dim older' }, 'Loading more…'));
+  } else if (remoteMode && S.feed.error) {
+    put(box, h('div', { class: 'error' }, S.feed.error));
+  } else if (listRows.length > 500) {
+    put(box, h('div', { class: 'dim' }, (listRows.length - 500) + ' more, narrow the search.'));
   }
 }
 
@@ -573,24 +780,16 @@ function renderSidebar() {
 
 function renderHome() {
   ++S.seq;
-  const live = S.topics.filter(t => !t.mark);
-  const noAnswer = live.filter(t => t.replies === 0).length;
   $('#main').replaceChildren(h('div', { class: 'home' },
     h('h1', { class: 'title' }, 'pgthreads'),
     h('p', { class: 'subject' }, S.list === YOU ? (me().email
-      ? live.length + (live.length === 1 ? ' thread' : ' threads') + ' you wrote in, on all lists. ' +
-        (alerts() ? alerts() + (alerts() === 1 ? ' has' : ' have') + ' mail you have not seen: they are first in the list.' : 'Nothing new in them.')
-      : 'Add your email, top right, to see the threads you wrote in.')
-      : live.length + ' threads on ' + S.list + '. ' + noAnswer +
-      ' have no reply, ' + live.filter(t => t.has_patches).length + ' have a patch.' +
-      (live.some(t => t.pending) ? ' ' + live.filter(t => t.pending).length +
-        ' are not read yet: Sync reads them, or click one to read it now.' : '') +
-      (live.length < S.topics.length ? ' ' + (S.topics.length - live.length) + ' are set aside.' : '')),
+      ? 'Threads you wrote in or reviewed, on all lists.' +
+        (alerts() ? ' ' + alerts() + (alerts() === 1 ? ' has' : ' have') + ' mail you have not seen.' : '')
+      : 'Add your email, top right, to see the threads you wrote in or reviewed.')
+      : 'Threads on ' + S.list + '.'),
     homeSync(),
-    !S.topics.length && S.sync && S.sync.state === 'syncing' ? h('div', { class: 'empty' },
-      'The first sync is running. The list fills in within seconds; the threads themselves are read one every two seconds.') : null,
     md('1. **Pick a thread** on the left: bug reports on `bugs`, patches and discussions on `hackers`. ' +
-       'For an older one, paste an archive link into the search box, or type a bug number.\n' +
+       'Search keywords directly, or paste an archive link or bug number.\n' +
        '2. **Read the thread, review the patch.** Click the + next to a line of the patch to comment on it.\n' +
        '3. **Generate email** turns the comments you pick into a reply for the list. You send it from your own mail ' +
        'client: pgthreads never posts anything.'),
@@ -603,9 +802,9 @@ function renderHome() {
 
 // --------------------------------------------------------------- topic
 
-async function renderTopic(keepScroll) {
+async function renderTopic(keepScroll, autoRefresh) {
   const d = S.detail, r = S.route;
-  if (!d) return;
+  if (!d) return false;
   const seq = ++S.seq;
   const y = window.scrollY;
   const tabs = [['thread', 'Thread', d.messages.length], ['patches', 'Patches', d.sets.length]];
@@ -640,7 +839,11 @@ async function renderTopic(keepScroll) {
   } catch (e) {
     body.replaceChildren(h('div', { class: 'error' }, String(e.message || e)));
   }
-  if (seq !== S.seq) return;
+  if (seq !== S.seq) return false;
+  if (autoRefresh && hasDraft()) {
+    $('#refresh-pill').hidden = false;
+    return false;
+  }
   $('#refresh-pill').hidden = true;
   $('#main').replaceChildren(root);
   const tid = r.params.get('thread');
@@ -656,6 +859,7 @@ async function renderTopic(keepScroll) {
     el.scrollIntoView({ block: 'center' });
     setTimeout(() => el.classList.remove('flash'), 2500);
   } else window.scrollTo(0, 0);
+  return true;
 }
 
 // Take a thread out of the list, or put it back.  A note for yourself: the
@@ -1193,7 +1397,7 @@ const TABS = { thread: tabThread, patches: tabPatches };
 
 // ------------------------------------------------------------- dialogs
 
-// buttons: [label, handler, primary].  A handler that returns true keeps
+// buttons: [label, handler, primary, opts].  A handler that returns true keeps
 // the dialog open; one that throws shows the error.
 function showDialog(title, rows, buttons, wide) {
   const dlg = $('#dlg');
@@ -1201,8 +1405,10 @@ function showDialog(title, rows, buttons, wide) {
   const err = h('span', { class: 'minus grow' });
   dlg.replaceChildren(h('h3', null, title), ...rows.flat(Infinity).filter(Boolean),
     h('div', { class: 'actions' }, err, h('button', { onclick: () => dlg.close() }, 'Close'),
-      (buttons || []).map(([label, fn, primary]) => {
-        const b = h('button', { class: primary ? 'primary' : '' }, label);
+      (buttons || []).map(([label, fn, primary, opts]) => {
+        const isDisabled = () => opts && (typeof opts.disabled === 'function' ? !!opts.disabled() : !!opts.disabled);
+        const b = h('button', { class: primary ? 'primary' : '', disabled: isDisabled() }, label);
+        if (opts && opts.ref) opts.ref(b);
         b.addEventListener('click', async () => {
           b.disabled = true;
           err.textContent = '';
@@ -1211,7 +1417,7 @@ function showDialog(title, rows, buttons, wide) {
           } catch (e) {
             err.textContent = String(e.message || e);
           }
-          b.disabled = false;
+          b.disabled = isDisabled();
         });
         return b;
       })));
@@ -1316,7 +1522,11 @@ async function emailDialog(setId) {
   const redo = async () => { await afterWrite(); await emailDialog(setId); };
   const picked = new Set(e.unsent.filter(r => r.checked).map(r => r.comment_id));
   const count = h('span', { class: 'dim' });
-  const update = () => { count.textContent = picked.size + ' of ' + e.unsent.length + ' picked'; };
+  let draftBtn = null;
+  const update = () => {
+    count.textContent = picked.size + ' of ' + e.unsent.length + ' picked';
+    if (draftBtn) draftBtn.disabled = picked.size === 0;
+  };
   update();
   const d = e.draft;
   const waiting = d ? h('div', { class: 'banner local' },
@@ -1367,7 +1577,7 @@ async function emailDialog(setId) {
     await afterWrite();
     draftDialog(draft, setId);
     return true;
-  }, true]], true);
+  }, true, { disabled: () => picked.size === 0, ref: b => { draftBtn = b; } }]], true);
 }
 
 function draftDialog(d, setId) {
@@ -1553,6 +1763,36 @@ document.addEventListener('keydown', e => {
 
 // ---------------------------------------------------------------- init
 
+let pollTimer = null;
+let polling = false;
+let pollAgain = false;
+
+function pollDelay() {
+  const mailSyncing = Object.values(S.syncAll || {}).some(st => st && st.state === 'syncing');
+  return mailSyncing ? 1000 : 4000;
+}
+
+function schedulePoll(ms) {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(runPoll, ms == null ? pollDelay() : ms);
+}
+
+async function runPoll() {
+  if (polling) { pollAgain = true; return; }
+  polling = true;
+  try {
+    await poll();
+  } finally {
+    polling = false;
+    if (pollAgain) {
+      pollAgain = false;
+      schedulePoll(0);
+    } else {
+      schedulePoll(pollDelay());
+    }
+  }
+}
+
 async function init() {
   try {
     S.cfg = await api('/api/config');
@@ -1560,6 +1800,7 @@ async function init() {
     S.list = S.cfg.lists.concat(YOU).includes(want) ? want : S.cfg.lists[0];
     const r = await api('/api/rev');
     S.rev = r.rev;
+    S.cfRev = r.cf_rev != null ? r.cf_rev : -1;
     takeStatus(r);
   } catch (e) {
     $('#main').replaceChildren(h('div', { class: 'error' }, String(e.message || e)));
@@ -1569,13 +1810,59 @@ async function init() {
   renderLists();
   renderSync();
   $('#me').addEventListener('click', () => meDialog());
-  $('#q').addEventListener('input', e => { S.filter = e.target.value.toLowerCase().trim(); renderSidebar(); });
-  for (const id of ['only-noreply', 'only-patches', 'only-mine', 'only-new', 'only-aside']) $('#' + id).addEventListener('change', renderSidebar);
-  $('#refresh-pill').addEventListener('click', () => run(afterWrite));
+  $('#q').addEventListener('input', e => {
+    const raw = e.target.value.trim();
+    S.filter = raw.toLowerCase();
+    if (useRemoteFeed()) scheduleFeed(350);
+    else { resetFeed(); renderSidebar(); }
+  });
+  $('#q').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const raw = e.target.value.trim();
+    if (!raw) return;
+    const { num, isRef } = parseArchiveRef(raw);
+    if (isRef) {
+      e.preventDefault();
+      const local = num ? S.topics.find(t => t.bug === +num[1]) : null;
+      if (local) {
+        if (local.pending) readNow(local.ref, null, local.list);
+        else go(local.name);
+        return;
+      }
+      run(() => openArchiveRef(raw, num));
+      return;
+    }
+    if (useRemoteFeed()) {
+      e.preventDefault();
+      loadFeed(true);
+    }
+  });
+  for (const id of ['only-noreply', 'only-patches', 'only-mine', 'only-new', 'only-aside']) {
+    $('#' + id).addEventListener('change', () => {
+      if (useRemoteFeed()) loadFeed(true);
+      else { resetFeed(); renderSidebar(); }
+    });
+  }
+  $('#side').addEventListener('scroll', e => {
+    const el = e.currentTarget;
+    const reachedMid = el.scrollTop + el.clientHeight >= el.scrollHeight * 0.5;
+    const nearBottom = el.scrollHeight - (el.scrollTop + el.clientHeight) < 800;
+    if ((reachedMid || nearBottom) &&
+        useRemoteFeed() && S.feed.hasMore && !S.feed.loading) {
+      loadFeed(false);
+    }
+  });
+  $('#refresh-pill').addEventListener('click', () => run(async () => {
+    const ok = await afterWrite();
+    if (ok) S.topicDirty = null;
+    if (S.pendingCfRev != null) { S.cfRev = S.pendingCfRev; S.pendingCfRev = null; }
+  }));
   window.addEventListener('hashchange', route);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) runPoll(); });
   await loadTopics();
+  if (useRemoteFeed()) loadFeed(true);
   await route();
-  setInterval(poll, 4000);
+  schedulePoll();
 }
 
 init();

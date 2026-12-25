@@ -19,8 +19,8 @@ from helpers import (LAST_ID, NEW_BUG, NOW, PATCH_V1, PLAIN,   # noqa: E402
                      flat, list_html, thread_html)
 from pgthreads import __version__, tools                    # noqa: E402
 from pgthreads.app import App                               # noqa: E402
-from pgthreads.maillist import (Fetcher, FetchError,        # noqa: E402
-                                MailSource, parse_list_page,
+from pgthreads.maillist import (USER_AGENT, Fetcher,          # noqa: E402
+                                FetchError, MailSource, parse_list_page,
                                 parse_thread_page)
 from pgthreads.patch import Error, NotFound                 # noqa: E402
 
@@ -185,7 +185,7 @@ class FetcherTest(unittest.TestCase):
             self.assertTrue(r.full_url.startswith(
                 'https://www.postgresql.org/'))
             self.assertEqual(dict(r.header_items())['User-agent'],
-                             'pgthreads/' + __version__)
+                             USER_AGENT)
             self.assertNotIn('Authorization', dict(r.header_items()))
             self.assertNotIn('Cookie', dict(r.header_items()))
 

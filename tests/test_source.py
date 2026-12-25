@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from helpers import MailBase                                # noqa: E402
 from pgthreads import __version__, tools                    # noqa: E402
-from pgthreads.maillist import Fetcher, FetchError          # noqa: E402
+from pgthreads.maillist import USER_AGENT, Fetcher, FetchError  # noqa: E402
 from pgthreads.patch import (COMMIT_MSG, Error, NotFound,   # noqa: E402
                              fits, full_file, parse_patch, patched)
 from pgthreads.server import Server                         # noqa: E402
@@ -714,11 +714,11 @@ class PostTest(unittest.TestCase):
         self.assertEqual(
             {k.lower(): v for k, v in post.header_items()},
             {'content-type': 'application/json',
-             'accept': 'application/json', 'mcp-session-id': 's1',
-             'user-agent': 'pgthreads/' + __version__})
-        # two seconds after the request before it, as pg.ddx.io asks
+             'accept': 'application/json', 'accept-encoding': 'gzip',
+             'mcp-session-id': 's1', 'user-agent': USER_AGENT})
+        # 0.25s start-to-start on pg.ddx.io cheap paths (0.1s elapsed)
         self.assertEqual(len(self.slept), 1)
-        self.assertAlmostEqual(self.slept[0], 2.0)
+        self.assertAlmostEqual(self.slept[0], 0.15)
 
     def test_nothing_is_posted_anywhere_else(self):
         for host, path in (('www.postgresql.org', '/mcp'),

@@ -2,6 +2,7 @@
 
 import calendar
 import html
+import io
 import os
 import sys
 import tempfile
@@ -12,7 +13,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from pgthreads.app import App                               # noqa: E402
-from pgthreads.maillist import FetchError, MailSource       # noqa: E402
+from pgthreads.maillist import (FetchError, MailSource,     # noqa: E402
+                                _content_length)
 
 PATCH_V1 = """From 1111111111111111111111111111111111111111 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?J=C3=BCrgen?= <j@example.org>
@@ -147,11 +149,48 @@ BUG_FORM = ('The following bug has been logged on the website:\n\n'
             'Email address:      ada(at)example(dot)org\n\nIt crashes.')
 
 
+class StreamResp:
+    """io.BytesIO-backed response double supporting read() and optional read1()."""
+
+    def __init__(self, body=b'ok', headers=None, status=200, chunk=None,
+                 has_read1=True, on_read=None):
+        self.buf = io.BytesIO(body)
+        self.headers = headers or {}
+        self.status = status
+        self.chunk = chunk
+        self.on_read = on_read
+        self._has_read1 = has_read1
+        if has_read1:
+            self.read1 = self._read1
+
+    def _next(self, n):
+        if self.on_read is not None:
+            self.on_read()
+        size = min(n, self.chunk) if self.chunk is not None else n
+        return self.buf.read(size)
+
+    def read(self, n=-1):
+        return self._next(n)
+
+    def _read1(self, n=-1):
+        return self._next(n)
+
+    def getcode(self):
+        return self.status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
 class FakeFetcher:
     """Serves saved pages by path and counts what was asked for."""
 
     def __init__(self):
         self.pages = {}
+        self.headers = {}
         self.calls = []
         self.down = False
 
@@ -168,6 +207,18 @@ class FakeFetcher:
                              + path)
         data = self.pages[path]
         return data if isinstance(data, bytes) else data.encode('utf-8')
+
+    def get_with_headers(self, path, limit=None, host=None, on_progress=None):
+        full = 'https://%s%s' % (host, path) if host not in (
+            None, 'www.postgresql.org') else path
+        data = self.get(path, limit, host)
+        headers = self.headers.get(full, {})
+        if on_progress is not None:
+            total = _content_length(headers)
+            on_progress(0, total)
+            if data:
+                on_progress(len(data), total)
+        return data, headers
 
     def flats(self):
         return [c for c in self.calls if c.startswith('/message-id/flat/')]
