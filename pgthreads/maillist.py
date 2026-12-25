@@ -11,6 +11,7 @@ rather than single mails, and this module keeps to both.  The archive pages
 of www.postgresql.org can be read instead (`--source postgresql.org`).
 """
 
+import base64
 import calendar
 import email
 import email.policy
@@ -19,30 +20,53 @@ import gzip
 import hashlib
 import html as htmllib
 import http.client
+import inspect
 import json
+import logging
 import os
 import re
 import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from html.parser import HTMLParser
-from urllib.parse import quote, unquote
+import queue
+import ssl
+from urllib.parse import quote, unquote, urljoin, urlsplit
 
 from . import __version__
 from .patch import MAX_TEXT_BYTES, Error, NotFound, split_lines
 
 HOST = 'www.postgresql.org'
+log = logging.getLogger('pgthreads')
 BASE = 'https://' + HOST
 CF_HOST = 'commitfest.postgresql.org'
 DDX_HOST = 'pg.ddx.io'
 HOSTS = (HOST, CF_HOST, DDX_HOST)       # the only hosts ever contacted
-PACE = {DDX_HOST: 2.0}          # seconds between requests; one elsewhere
+# pg.ddx.io allows identified user-driven tools up to 4 req/s with up to 4 in
+# flight on cheap paths (t.mbox.gz, format=json, /api/v2/, /mcp), and one at a
+# time on heavy paths (bulk mbox downloads, gitweb).  Other hosts stay serial
+# at 1 req/s.
+DDX_GAP = 0.25
+DDX_HEAVY_GAP = 1.0
+DDX_MAX_INFLIGHT = 4
+DDX_BG_INFLIGHT = 3
+USER_AGENT = 'pgthreads/%s (+https://github.com/protectione055/pgthreads)' % (
+    __version__,)
 DDX, PGORG = 'pg.ddx.io', 'postgresql.org'
 ARCHIVES = (DDX, PGORG)
 BUGS = 'pgsql-bugs'
 PATCH_SUFFIX = ('.patch', '.diff', '.patch.txt', '.diff.txt')
 MAX_PAGE = 16 * 1024 * 1024
+MAX_BULK = 64 * 1024 * 1024
+MAX_BULK_PAGES = 50
+CHUNK_SIZE = 64 * 1024
+PROGRESS_INTERVAL = 0.25
+PARSE_BATCH = 50
+_CLEAR_LIST_PROGRESS = {'stage': '', 'page': 0, 'received_bytes': 0,
+                        'total_bytes': None}
 DAY = 86400
 
 _ATT_HREF = re.compile(r'^/message-id/attachment/(\d+)/([^/?#]+)$')
@@ -65,23 +89,214 @@ class FetchError(Error):
 
 # ------------------------------------------------------------------ fetch
 
+def _is_heavy_ddx(path):
+    """Paths on pg.ddx.io that its rate guide asks to fetch one at a time."""
+    if path.startswith(('/gitweb/', '/c/')):
+        return True
+    parts = urlsplit(path)
+    if 'x=m' in parts.query.split('&'):
+        return True
+    return parts.path.endswith('.mbox.gz') and \
+        not parts.path.endswith('/t.mbox.gz')
+
+
+@contextmanager
+def _bg_fetch(fetcher):
+    """Mark requests made in this thread as background sync so foreground
+    user clicks keep a reserved concurrency slot."""
+    local = getattr(fetcher, '_local', None)
+    if local is None:
+        yield
+        return
+    prev = getattr(local, 'bg', False)
+    local.bg = True
+    try:
+        yield
+    finally:
+        local.bg = prev
+
+
+def _content_length(headers):
+    """Declared HTTP Content-Length in bytes, or None when absent, invalid,
+    ambiguous, or superseded by Transfer-Encoding."""
+    if not headers:
+        return None
+    te = headers.get('Transfer-Encoding') or headers.get('transfer-encoding')
+    if te:
+        return None
+    if hasattr(headers, 'get_all'):
+        vals = headers.get_all('Content-Length')
+        if not vals:
+            return None
+        cleaned = [str(v).strip() for v in vals]
+        if len(set(cleaned)) != 1:
+            return None
+        raw = cleaned[0]
+    else:
+        raw = headers.get('Content-Length')
+        if raw is None:
+            raw = headers.get('content-length')
+    if raw is None:
+        return None
+    try:
+        val = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+    return val if val >= 0 else None
+
+
+def _read_response(resp, limit, headers=None, on_progress=None,
+                   clock=time.monotonic, path='', check_length=True):
+    """Read up to limit + 1 bytes from resp, checking Content-Length
+    truncation and optionally reporting chunked download progress."""
+    total = _content_length(headers if headers is not None
+                            else getattr(resp, 'headers', None))
+    if on_progress is None:
+        data = resp.read(limit + 1)
+        if check_length and total is not None and len(data) <= limit and \
+                len(data) < total:
+            raise FetchError('incomplete response for %s: got %d of %d bytes'
+                             % (path or 'request', len(data), total), True)
+        return data
+    on_progress(0, total)
+    data = bytearray()
+    read_fn = getattr(resp, 'read1', None) or resp.read
+    emitted = 0
+    last_emit = None
+    while len(data) <= limit:
+        size = min(CHUNK_SIZE, limit + 1 - len(data))
+        chunk = read_fn(size)
+        if not chunk:
+            break
+        data.extend(chunk)
+        if len(data) > limit:
+            break
+        now = clock()
+        if last_emit is None or now - last_emit >= PROGRESS_INTERVAL:
+            on_progress(len(data), total)
+            last_emit = now
+            emitted = len(data)
+    if check_length and total is not None and len(data) <= limit and \
+            len(data) < total:
+        raise FetchError('incomplete response for %s: got %d of %d bytes'
+                         % (path or 'request', len(data), total), True)
+    if len(data) <= limit and total is not None and len(data) == total and \
+            getattr(resp, 'length', None) == 0 and \
+            not getattr(resp, 'isclosed', lambda: True)():
+        # Python's HTTPResponse.read1() leaves isclosed() False at length 0
+        resp.read(0)
+    if len(data) <= limit and emitted != len(data):
+        on_progress(len(data), total)
+    return bytes(data)
+
+
+def _accepts_progress(fn):
+    """Return True if fn accepts an on_progress keyword argument."""
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    for p in sig.parameters.values():
+        if p.name == 'on_progress' or p.kind == p.VAR_KEYWORD:
+            return True
+    return False
+
+
+def _parse_http_proxy(url):
+    """Parse an http:// proxy URL into (host, port, headers), or None."""
+    if not url:
+        return None
+    if '://' not in url:
+        url = 'http://' + url
+    parts = urlsplit(url)
+    if parts.scheme.lower() != 'http' or not parts.hostname:
+        return None
+    try:
+        port = parts.port or 80
+    except ValueError:
+        return None
+    headers = {}
+    if parts.username is not None:
+        creds = '%s:%s' % (unquote(parts.username),
+                           unquote(parts.password or ''))
+        token = base64.b64encode(creds.encode('utf-8')).decode('ascii')
+        headers['Proxy-Authorization'] = 'Basic ' + token
+    return parts.hostname, port, headers
+
+
+def _is_retryable_net_error(err):
+    """Return True for transient mid-stream or TLS EOF disconnects worth
+    retrying on idempotent GET requests (common behind system proxies)."""
+    cur = err
+    seen = set()
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        if isinstance(cur, (
+            ssl.SSLEOFError,
+            ssl.SSLZeroReturnError,
+            ConnectionResetError,
+            ConnectionAbortedError,
+            BrokenPipeError,
+            TimeoutError,
+            http.client.RemoteDisconnected,
+            http.client.BadStatusLine,
+            http.client.IncompleteRead,
+        )):
+            return True
+        if isinstance(cur, ssl.SSLError) and (
+                'UNEXPECTED_EOF' in str(cur) or 'EOF' in str(cur)):
+            return True
+        nxt = getattr(cur, 'reason', None)
+        if isinstance(nxt, BaseException):
+            cur = nxt
+        elif isinstance(cur, BaseException) and cur.__cause__ is not None:
+            cur = cur.__cause__
+        else:
+            break
+    return False
+
+
 class Fetcher:
-    """Serial GETs to the archives, never closer together than the host
-    asks for.  HTTP 429 means "slow down": wait and ask again."""
+    """HTTPS client for the archives with connection reuse and per-host
+    rate limits.  Cheap paths on pg.ddx.io run up to 4 concurrent requests
+    at <= 4 req/s (with 1 slot reserved for foreground clicks); heavy paths
+    and other hosts stay serial.  HTTP 429 pauses all requests to that host."""
 
     def __init__(self, min_interval=1.0, timeout=30, opener=None,
                  clock=time.monotonic, sleep=time.sleep):
         self.min_interval = max(1.0, float(min_interval))
         self.timeout = timeout
-        self._open = opener or urllib.request.urlopen
+        self._open = opener
         self._clock = clock
         self._sleep = sleep
-        self._lock = threading.Lock()
-        self._last = None
+        self._rate_lock = threading.Lock()
+        self._next_at = {}          # rate_key -> monotonic next allowed start
+        self._backoff_until = {}    # host -> monotonic end of 429 backoff
+        self._waiters = {}          # rate_key -> [(prio, seq), ...]
+        self._seq = 0
+        self._host_locks = {h: threading.Lock() for h in HOSTS}
+        self._ddx_sem = threading.Semaphore(DDX_MAX_INFLIGHT)
+        self._ddx_bg_sem = threading.Semaphore(DDX_BG_INFLIGHT)
+        self._ddx_heavy_lock = threading.Lock()
+        self._local = threading.local()
+        self._pools = {h: queue.LifoQueue(maxsize=DDX_MAX_INFLIGHT)
+                       for h in HOSTS}
+        self._ssl_ctx = ssl.create_default_context()
+        if hasattr(ssl, 'OP_IGNORE_UNEXPECTED_EOF'):
+            self._ssl_ctx.options |= ssl.OP_IGNORE_UNEXPECTED_EOF
+        self._proxy_opener = urllib.request.build_opener(
+            urllib.request.HTTPSHandler(context=self._ssl_ctx))
+        proxy_url = urllib.request.getproxies().get('https')
+        self._use_proxy = bool(proxy_url)
+        self._proxy_target = _parse_http_proxy(proxy_url)
         self.count = 0              # requests sent, for whoever measures
 
     def get(self, path, limit=MAX_PAGE, host=HOST):
         return self._send(path, limit, host)[0]
+
+    def get_with_headers(self, path, limit=MAX_PAGE, host=HOST,
+                         on_progress=None):
+        return self._send(path, limit, host, on_progress=on_progress)
 
     def post(self, path, body, headers=None, limit=MAX_PAGE, host=DDX_HOST):
         """A question to the MCP server of pg.ddx.io, as JSON.  It only
@@ -95,46 +310,236 @@ class Fetcher:
                               'Content-Type': 'application/json',
                               'Accept': 'application/json'}))
 
-    def _send(self, path, limit, host, payload=None, headers=None):
+    @contextmanager
+    def _slot(self, host, heavy):
+        if host == DDX_HOST and not heavy:
+            bg = getattr(self._local, 'bg', False)
+            if bg:
+                self._ddx_bg_sem.acquire()
+            try:
+                self._ddx_sem.acquire()
+                try:
+                    yield
+                finally:
+                    self._ddx_sem.release()
+            finally:
+                if bg:
+                    self._ddx_bg_sem.release()
+        elif host == DDX_HOST:
+            with self._ddx_heavy_lock:
+                yield
+        else:
+            with self._host_locks[host]:
+                yield
+
+    def _request_keepalive(self, host, path, payload, req_headers, limit,
+                           on_progress=None):
+        """Send one request over a pooled HTTPS keep-alive connection,
+        following up to 5 redirects within HOSTS."""
+        method = 'POST' if payload is not None else 'GET'
+        cur_host, cur_path = host, path
+        for _redir in range(6):
+            for fresh in (False, True):
+                conn = None
+                reused = False
+                reported = False
+                if not fresh:
+                    try:
+                        conn = self._pools[cur_host].get_nowait()
+                        reused = True
+                    except queue.Empty:
+                        pass
+                if conn is None:
+                    if (self._use_proxy and self._proxy_target is not None
+                            and not urllib.request.proxy_bypass(cur_host)):
+                        phost, pport, pheaders = self._proxy_target
+                        conn = http.client.HTTPSConnection(
+                            phost, pport, timeout=self.timeout,
+                            context=self._ssl_ctx)
+                        conn.set_tunnel(cur_host, 443,
+                                        headers=pheaders or None)
+                    else:
+                        conn = http.client.HTTPSConnection(
+                            cur_host, timeout=self.timeout,
+                            context=self._ssl_ctx)
+                try:
+                    conn.request(method, cur_path, body=payload,
+                                 headers=req_headers)
+                    resp = conn.getresponse()
+                    status = resp.status
+                    reason = resp.reason
+                    got = resp.headers
+                    cb = on_progress if status < 300 else None
+                    if cb is not None:
+                        reported = True
+                    check_len = status < 300 and status not in (204, 304)
+                    data = _read_response(
+                        resp, limit, got, on_progress=cb, clock=self._clock,
+                        path=cur_path, check_length=check_len)
+                    if resp.will_close or not resp.isclosed():
+                        conn.close()
+                    else:
+                        try:
+                            self._pools[cur_host].put_nowait(conn)
+                        except queue.Full:
+                            conn.close()
+                    break
+                except (http.client.RemoteDisconnected,
+                        http.client.BadStatusLine,
+                        BrokenPipeError, ConnectionResetError,
+                        ConnectionAbortedError, ssl.SSLEOFError,
+                        ssl.SSLZeroReturnError):
+                    conn.close()
+                    if reused:
+                        if reported and on_progress is not None:
+                            on_progress(0, None)
+                        continue    # stale keep-alive socket: retry once
+                    raise
+                except BaseException:
+                    conn.close()
+                    raise
+            if status in (301, 302, 303, 307, 308):
+                loc = got.get('Location')
+                if not loc:
+                    break
+                target = urljoin('https://%s%s' % (cur_host, cur_path), loc)
+                parts = urlsplit(target)
+                if parts.scheme != 'https' or parts.hostname not in HOSTS:
+                    raise FetchError('refusing redirect to %r' % (target,))
+                cur_host = parts.hostname
+                cur_path = parts.path + ('?' + parts.query if parts.query
+                                         else '')
+                if status == 303 or (status in (301, 302) and
+                                     method == 'POST'):
+                    method, payload = 'GET', None
+                continue
+            if status >= 400:
+                raise urllib.error.HTTPError(
+                    'https://%s%s' % (cur_host, cur_path),
+                    status, reason, got, None)
+            return data, got
+        raise FetchError('too many redirects for %s' % path)
+
+    def _send(self, path, limit, host, payload=None, headers=None,
+              on_progress=None):
         if host not in HOSTS or not path.startswith('/') or \
                 path.startswith('//'):
             raise FetchError('refusing to fetch %r from %r' % (path, host))
-        req = urllib.request.Request(
-            'https://' + host + path, data=payload, headers=dict({
-                'User-Agent': 'pgthreads/' + __version__,
-                'Accept': 'text/html,*/*;q=0.5'}, **(headers or {})))
-        gap = max(self.min_interval, PACE.get(host, 1.0))
-        with self._lock:
+        req_headers = dict({
+            'User-Agent': USER_AGENT,
+            'Accept': 'text/html,*/*;q=0.5',
+            'Accept-Encoding': 'gzip'}, **(headers or {}))
+        heavy = host == DDX_HOST and _is_heavy_ddx(path)
+        concurrent = host == DDX_HOST and not heavy
+        if concurrent:
+            gap = DDX_GAP if self.min_interval <= 1.0 else self.min_interval
+            rate_key = (host, 'cheap')
+        elif heavy:
+            gap = max(self.min_interval, DDX_HEAVY_GAP)
+            rate_key = (host, 'heavy')
+        else:
+            gap = max(self.min_interval, 1.0)
+            rate_key = (host, 'serial')
+
+        prio = 1 if getattr(self._local, 'bg', False) else 0
+        with self._slot(host, heavy):
             for attempt in range(4):
-                if self._last is not None:
-                    wait = self._last + gap - self._clock()
-                    if wait > 0:
-                        self._sleep(wait)
-                self.count += 1
+                ticket = None
                 try:
-                    with self._open(req, timeout=self.timeout) as r:
-                        data = r.read(limit + 1)
-                        got = getattr(r, 'headers', None) or {}
+                    while True:
+                        with self._rate_lock:
+                            if concurrent and ticket is None:
+                                self._seq += 1
+                                ticket = (prio, self._seq)
+                                self._waiters.setdefault(
+                                    rate_key, []).append(ticket)
+                            now = self._clock()
+                            ready = max(self._next_at.get(rate_key, now),
+                                        self._backoff_until.get(host, now))
+                            if ready <= now:
+                                if not concurrent or ticket == min(
+                                        self._waiters[rate_key]):
+                                    if concurrent:
+                                        self._waiters[rate_key].remove(ticket)
+                                        ticket = None
+                                        # start-to-start spacing so up to 4 run
+                                        # in flight
+                                        self._next_at[rate_key] = now + gap
+                                    self.count += 1
+                                    break
+                                wait = gap
+                            else:
+                                wait = ready - now
+                        self._sleep(wait)
+                finally:
+                    if ticket is not None:
+                        with self._rate_lock:
+                            waiters = self._waiters.get(rate_key)
+                            if waiters and ticket in waiters:
+                                waiters.remove(ticket)
+                try:
+                    if self._open is not None or (
+                            self._use_proxy and self._proxy_target is None):
+                        opener = self._open or self._proxy_opener.open
+                        req = urllib.request.Request(
+                            'https://' + host + path, data=payload,
+                            headers=req_headers)
+                        with opener(req, timeout=self.timeout) as r:
+                            got = getattr(r, 'headers', None) or {}
+                            status = getattr(r, 'status', None)
+                            if status is None and hasattr(r, 'getcode'):
+                                status = r.getcode()
+                            cb = on_progress if (
+                                status is None or status < 300) else None
+                            check_len = (status not in (204, 304) and
+                                         (status is None or status < 300))
+                            data = _read_response(
+                                r, limit, got, on_progress=cb,
+                                clock=self._clock, path=path,
+                                check_length=check_len)
+                    else:
+                        data, got = self._request_keepalive(
+                            host, path, payload, req_headers, limit,
+                            on_progress=on_progress)
                     break
                 except urllib.error.HTTPError as e:
-                    if e.code == 429 and attempt < 3:
+                    if e.code == 429:
                         try:
                             told = float(e.headers.get('Retry-After'))
                         except (AttributeError, TypeError, ValueError):
                             told = 0.0
-                        self._sleep(min(max(told, 10.0 * (attempt + 1)),
-                                        120.0))
-                        continue
+                        delay = min(max(told, 10.0 * (attempt + 1)), 120.0)
+                        with self._rate_lock:
+                            until = self._clock() + delay
+                            if until > self._backoff_until.get(host, 0.0):
+                                self._backoff_until[host] = until
+                        if attempt < 3:
+                            self._sleep(delay)
+                            continue
                     raise FetchError('%s answered HTTP %d for %s' % (
                         host, e.code, path), e.code == 429 or e.code >= 500)
                 except (urllib.error.URLError, OSError,
                         http.client.HTTPException) as e:
+                    if payload is None and attempt < 3 and \
+                            _is_retryable_net_error(e):
+                        self._sleep(0.5 * (2 ** attempt))
+                        continue
                     raise FetchError('could not reach %s: %s' % (
                         host, getattr(e, 'reason', None) or e), True)
                 finally:
-                    self._last = self._clock()
+                    if not concurrent:
+                        with self._rate_lock:
+                            self._next_at[rate_key] = self._clock() + gap
         if len(data) > limit:
             raise FetchError('%s is larger than %d bytes' % (path, limit))
+        enc = got.get('Content-Encoding') or got.get('content-encoding') or ''
+        if 'gzip' in enc.lower() and data[:2] == b'\x1f\x8b':
+            try:
+                data = gzip.decompress(data)
+            except (OSError, EOFError, ValueError):
+                raise FetchError('%s came with broken gzip encoding' % path)
+            if len(data) > limit:
+                raise FetchError('%s is larger than %d bytes' % (path, limit))
         return data, got
 
 
@@ -448,27 +853,45 @@ def parse_mail(raw):
             'date': time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(ts)),
             'ts': ts, 'body': body, 'attachments': attachments,
             'in_reply_to': _first_id(_header(msg, 'In-Reply-To')) or (
-                refs[-1] if refs else '')}
+                refs[-1] if refs else ''),
+            'refs': refs}
 
 
-def parse_thread_mbox(raw):
+def parse_thread_mbox(raw, on_batch=None, stats=None):
     """A thread as one mbox (gzipped or not): every mail, oldest first.
 
     Returns {'subject', 'messages'} like parse_thread_page, each message
-    also with 'in_reply_to'.
+    also with 'in_reply_to'.  When on_batch is given, it is called with each
+    batch of up to PARSE_BATCH unique valid messages (and the remainder) as
+    they are parsed.  When stats is a dict, fills 'raw', 'valid', 'unique'.
     """
     if raw[:2] == b'\x1f\x8b':
         try:
             raw = gzip.decompress(raw)
         except (OSError, EOFError, ValueError):
             raise FetchError('the thread came as a broken gzip file')
-    seen, msgs = set(), []
-    for chunk in re.split(rb'(?m)^From [^\n]*\n', raw)[1:]:
+    raw_chunks = re.split(rb'(?m)^From [^\n]*\n', raw)[1:]
+    seen, msgs, batch, valid = set(), [], [], 0
+    for chunk in raw_chunks:
         # a body line that starts with "From " is stored as ">From "
         m = parse_mail(re.sub(rb'(?m)^>(>*From )', rb'\1', chunk))
-        if m and m['msgid'] not in seen:
-            seen.add(m['msgid'])
-            msgs.append(m)
+        if m:
+            valid += 1
+            if m['msgid'] not in seen:
+                seen.add(m['msgid'])
+                msgs.append(m)
+                if on_batch is not None:
+                    batch.append(m)
+                    if len(batch) >= PARSE_BATCH:
+                        on_batch(batch)
+                        batch = []
+    if on_batch is not None and batch:
+        on_batch(batch)
+    if stats is not None:
+        stats['raw'] = len(raw_chunks)
+        stats['valid'] = valid
+        stats['unique'] = len(msgs)
+        stats['digest'] = hashlib.sha1(raw).digest()
     msgs.sort(key=lambda m: m['ts'])
     return {'subject': msgs[0]['subject'] if msgs else '', 'messages': msgs}
 
@@ -544,12 +967,19 @@ class MailSource:
         os.makedirs(os.path.join(self.dir, 'att'), exist_ok=True)
         self._lock = threading.RLock()
         self._sync_lock = threading.Lock()
+        self._store_cond = threading.Condition(self._lock)
+        self._active_msgids = set()
+        self._active_topics = set()
+        self._att_cond = threading.Condition()
+        self._active_att_paths = set()
+        self._thread_inflight = {}
         self._wake = threading.Event()
         self._rev = 0
         self._tcache = {}
         self._idx_mtime = None
-        self._st = {'state': 'idle', 'phase': '', 'done': 0, 'total': 0,
-                    'error': None, 'error_at': None}
+        self._st = {'state': 'idle', 'phase': '', 'stage': '', 'page': 0,
+                    'received_bytes': 0, 'total_bytes': None, 'done': 0,
+                    'total': 0, 'error': None, 'error_at': None}
         self.idx = {'messages': {}, 'roots': {}, 'threads': {},
                     'cursor': None, 'covered_from': None, 'synced_at': None,
                     'days': None}
@@ -687,14 +1117,14 @@ class MailSource:
     def _window_start(self):
         return self._now() - self.days * DAY
 
-    def list_topics(self):
+    def list_topics(self, include_old=False):
         self._fresh()
         start = self._window_start()
         out = []
         with self._lock:
             rows = list(self.idx['threads'].values())
         for t in rows:
-            if t['last_ts'] < start and not t.get('pinned'):
+            if not include_old and t['last_ts'] < start and not t.get('pinned'):
                 continue
             out.append({
                 'name': t['topic'],
@@ -919,19 +1349,18 @@ class MailSource:
         if not _ATT_HREF.match(att['path']):
             raise FetchError('unexpected attachment link: %r' % att['path'])
         data = self.fetcher.get(att['path'], MAX_TEXT_BYTES)
-        path = self._att_path(att)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + '.tmp.%d' % os.getpid()
-        with open(tmp, 'wb') as f:
-            f.write(data)
-        os.replace(tmp, path)
+        self._write_att(self._att_path(att), data)
 
     def _set_status(self, **kw):
         with self._lock:
             self._st.update(kw)
             self._rev += 1
 
-    def _topic_for(self, root, subject):
+    def _set_progress(self, **kw):
+        with self._lock:
+            self._st.update(kw)
+
+    def _topic_for(self, root, subject, publish=True):
         roots = self.idx['roots']
         if root in roots:
             return roots[root]
@@ -944,10 +1373,13 @@ class MailSource:
             m = _BUG.search(subject) if self.list_name == BUGS else None
             topic = 'bug-' + m.group(1) if m else None
             if not topic or topic in self.idx['threads'] or (
+                    topic in roots.values()) or (
+                    topic in self._active_topics) or (
                     self.shared and self.shared.has_topic(topic, self)):
                 topic = 'm-' + hashlib.sha1(
                     root.encode('utf-8')).hexdigest()[:10]
-        roots[root] = topic
+        if publish:
+            roots[root] = topic
         return topic
 
     def _missing(self, th):
@@ -974,6 +1406,49 @@ class MailSource:
         if error:
             raise error
 
+    @contextmanager
+    def _att_write_lock(self, path):
+        key = os.path.normcase(os.path.abspath(path))
+        with self._att_cond:
+            while key in self._active_att_paths:
+                self._att_cond.wait()
+            self._active_att_paths.add(key)
+        try:
+            yield
+        finally:
+            with self._att_cond:
+                self._active_att_paths.discard(key)
+                self._att_cond.notify_all()
+
+    def _write_att(self, path, data):
+        if os.path.isfile(path):
+            return
+        with self._att_write_lock(path):
+            if os.path.isfile(path):
+                return
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = '%s.tmp.%d.%d' % (path, os.getpid(), threading.get_ident())
+            try:
+                with open(tmp, 'wb') as f:
+                    f.write(data)
+                os.replace(tmp, path)
+            except BaseException:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
+
+    def _save_patch_atts(self, msgs):
+        """Write patch attachments from parsed mbox messages to disk and drop
+        raw attachment bytes from memory."""
+        for m in msgs:
+            for a in m['attachments']:
+                data = a.pop('data', None)
+                if data and is_patch_name(a['name']) and \
+                        len(data) <= MAX_TEXT_BYTES:
+                    self._write_att(self._att_path(a), data)
+
     def _read_thread(self, msgid):
         """The whole thread msgid is in, from the archive.  From pg.ddx.io
         the patches come with it and are stored right away."""
@@ -992,54 +1467,133 @@ class MailSource:
         if not parsed['messages']:
             raise FetchError('no mail found in the thread of %s on %s; its '
                              'format may have changed' % (msgid, DDX_HOST))
-        for m in parsed['messages']:
-            for a in m['attachments']:
-                data = a.pop('data')
-                if is_patch_name(a['name']) and \
-                        0 < len(data) <= MAX_TEXT_BYTES:
-                    path = self._att_path(a)
-                    os.makedirs(os.path.dirname(path), exist_ok=True)
-                    tmp = path + '.tmp.%d' % os.getpid()
-                    with open(tmp, 'wb') as f:
-                        f.write(data)
-                    os.replace(tmp, path)
+        self._save_patch_atts(parsed['messages'])
         return parsed
 
-    def _fetch_thread(self, msgid, patches=True):
-        """Fetch the thread that msgid is in and store it.  Returns topic."""
-        parsed = self._read_thread(msgid)
-        msgs = parsed['messages']
+    def _canonical_topic(self, topics):
+        """Pick one canonical topic when a snapshot bridges existing ones."""
+        threads = self.idx['threads']
+        return min(
+            topics,
+            key=lambda t: (0 if t.startswith('bug-') else 1,
+                           threads.get(t, {}).get('first_ts', float('inf')),
+                           t))
+
+    @contextmanager
+    def _reserve_store(self, mids, topic=None, first_msgid=None, subject=''):
+        """Atomically choose and reserve topic ownership across overlapping
+        Message-ID sets so concurrent stores cannot split a thread.  Existing
+        topics are never deleted or repointed when bridged, keeping comments,
+        marks, drafts, and local patches accessible."""
+        mids = set(mids)
+        with self._store_cond:
+            while True:
+                known = self.idx['messages']
+                existing_topics = set()
+                if topic is not None:
+                    existing_topics.add(topic)
+                else:
+                    for mid in mids:
+                        t = known.get(mid, {}).get('topic')
+                        if t and t in self.idx['threads']:
+                            existing_topics.add(t)
+                if (self._active_msgids & mids) or (
+                        self._active_topics & existing_topics):
+                    self._store_cond.wait()
+                    continue
+                if topic is not None:
+                    chosen = topic
+                    peers = set()
+                elif existing_topics:
+                    chosen = self._canonical_topic(existing_topics)
+                    peers = existing_topics - {chosen}
+                else:
+                    cand = self.idx['roots'].get(first_msgid)
+                    if cand is not None and cand in self._active_topics:
+                        self._store_cond.wait()
+                        continue
+                    chosen = self._topic_for(first_msgid, subject,
+                                             publish=False)
+                    if chosen in self._active_topics:
+                        self._store_cond.wait()
+                        continue
+                    peers = set()
+                reserved_topics = existing_topics | {chosen}
+                self._active_msgids.update(mids)
+                self._active_topics.update(reserved_topics)
+                break
+        try:
+            yield chosen, peers
+        finally:
+            with self._store_cond:
+                self._active_msgids.difference_update(mids)
+                self._active_topics.difference_update(reserved_topics)
+                self._store_cond.notify_all()
+
+    def _write_reserved_thread(self, topic, peers, incoming,
+                               fallback_subject='', extra_msgid=None):
+        merged = None
+        with self._lock:
+            has_chosen = topic in self.idx['threads']
+        if has_chosen:
+            # Propagate read errors instead of overwriting cached history
+            existing = self._thread(topic)
+            merged = {m['msgid']: m for m in existing['messages']}
+        for t in sorted(peers):
+            with self._lock:
+                has_peer = t in self.idx['threads']
+            if not has_peer:
+                continue
+            peer_th = self._thread(t)
+            if merged is None:
+                merged = {}
+            for m in peer_th['messages']:
+                merged.setdefault(m['msgid'], m)
+        if merged is not None:
+            for m in incoming:
+                merged[m['msgid']] = m
+            msgs = sorted(merged.values(), key=lambda m: m['ts'])
+        else:
+            msgs = incoming
         first = msgs[0]
-        # the page title is the subject of the mail we asked for, often a
-        # "Re:"; the thread is named after its first mail
-        parsed['subject'] = re.sub(
+        subject = re.sub(
             r'^(?:(?:re|fwd?)\s*:\s*)+', '',
-            _squash(first['subject']) or parsed['subject'], flags=re.I)
-        bug = _BUG.search(parsed['subject'])
+            _squash(first['subject']) or fallback_subject, flags=re.I)
+        bug = _BUG.search(subject)
         reporter = sender_name(first['from'])
         if reporter.lower().startswith('pg bug reporting form'):
             m = re.search(r'^Logged by:\s*(.+)$', first['body'], re.M)
             if m:
                 reporter = m.group(1).strip()
-        with self._lock:
-            topic = self._topic_for(first['msgid'], parsed['subject'])
         th = {'topic': topic, 'root': first['msgid'],
-              'subject': parsed['subject'],
+              'subject': subject,
               'bug': int(bug.group(1)) if bug and topic.startswith('bug-')
               else None,
               'reporter': reporter, 'messages': msgs}
         self._write_json(os.path.join(self.dir, 'threads', topic + '.json'),
                          th)
         with self._lock:
-            pinned = self.idx['threads'].get(topic, {}).get('pinned', False)
+            threads = self.idx['threads']
+            pinned = threads.get(topic, {}).get('pinned', False)
             known = self.idx['messages']
+            prev_root = self.idx['roots'].get(th['root'])
+            if prev_root is None or prev_root not in threads:
+                self.idx['roots'][th['root']] = topic
             for m in msgs:
-                known.setdefault(m['msgid'], {'ts': m['ts']})['topic'] = topic
-            known.setdefault(msgid, {'ts': msgs[-1]['ts']})['topic'] = topic
-            for k in [m['msgid'] for m in msgs] + [msgid]:
-                known[k].pop('s', None)
-                known[k].pop('f', None)
-            self.idx['threads'][topic] = {
+                entry = known.setdefault(m['msgid'], {'ts': m['ts']})
+                cur_t = entry.get('topic')
+                if not cur_t or cur_t not in threads or cur_t == topic:
+                    entry['topic'] = topic
+                entry.pop('s', None)
+                entry.pop('f', None)
+            if extra_msgid:
+                entry = known.setdefault(extra_msgid, {'ts': msgs[-1]['ts']})
+                cur_t = entry.get('topic')
+                if not cur_t or cur_t not in threads or cur_t == topic:
+                    entry['topic'] = topic
+                entry.pop('s', None)
+                entry.pop('f', None)
+            threads[topic] = {
                 'topic': topic, 'root': th['root'], 'subject': th['subject'],
                 'bug': th['bug'], 'reporter': reporter, 'n': len(msgs),
                 'first_ts': first['ts'],
@@ -1050,9 +1604,68 @@ class MailSource:
                 'cf': self._cf_ids(th), 'addrs': self._addrs(th),
                 'by': self._by(th)}
             self._tcache.pop(topic, None)
-        self._save_index()
+
+    def _store_thread(self, msgs, fallback_subject='', extra_msgid=None,
+                      topic=None, save=True, _reserved=None):
+        """Persist a thread's messages and update the index.  Returns topic."""
+        incoming = sorted(({k: v for k, v in m.items() if k != 'refs'}
+                           for m in msgs), key=lambda m: m['ts'])
+        first_in = incoming[0]
+        subj_in = re.sub(
+            r'^(?:(?:re|fwd?)\s*:\s*)+', '',
+            _squash(first_in['subject']) or fallback_subject, flags=re.I)
+        if _reserved is not None:
+            chosen, absorbed = _reserved
+            self._write_reserved_thread(chosen, absorbed, incoming,
+                                        fallback_subject, extra_msgid)
+        else:
+            mids = {m['msgid'] for m in incoming}
+            if extra_msgid:
+                mids.add(extra_msgid)
+            with self._reserve_store(mids, topic=topic,
+                                     first_msgid=first_in['msgid'],
+                                     subject=subj_in) as (chosen, absorbed):
+                self._write_reserved_thread(chosen, absorbed, incoming,
+                                            fallback_subject, extra_msgid)
+        if save:
+            self._save_index()
+        return chosen
+
+    def _fetch_thread(self, msgid, patches=True, save=True):
+        """Fetch the thread that msgid is in and store it.  Returns topic."""
+        with self._lock:
+            inflight = self._thread_inflight.get(msgid)
+            if inflight is None:
+                inflight = {'event': threading.Event(), 'topic': None,
+                            'err': None}
+                self._thread_inflight[msgid] = inflight
+                owner = True
+            else:
+                owner = False
+        if owner:
+            try:
+                parsed = self._read_thread(msgid)
+                topic = self._store_thread(parsed['messages'],
+                                           parsed['subject'],
+                                           extra_msgid=msgid, save=save)
+                inflight['topic'] = topic
+            except BaseException as e:
+                inflight['err'] = e
+                raise
+            finally:
+                with self._lock:
+                    self._thread_inflight.pop(msgid, None)
+                inflight['event'].set()
+        else:
+            inflight['event'].wait()
+            if inflight['err'] is not None:
+                raise inflight['err']
+            topic = inflight['topic']
         if patches:
             self._fetch_patches(topic)
+            if save:
+                self._save_index()
+        elif save and not owner:
             self._save_index()
         return topic
 
@@ -1064,34 +1677,305 @@ class MailSource:
             m.setdefault('s', subject)
             m.setdefault('f', sender)
 
+    def _ingest_bulk_mbox(self, msgs):
+        """Group bulk-fetched mails into threads: incrementally append new
+        replies to cached threads, store complete new threads directly, and
+        leave revived pre-window threads pending for full t.mbox.gz fetch."""
+        by_id = {}
+        for m in msgs:
+            by_id.setdefault(m['msgid'], m)
+        if not by_id:
+            return
+
+        def parents_of(m):
+            out = [r for r in (m.get('refs') or ()) if r != m['msgid']]
+            irt = m.get('in_reply_to')
+            if irt and irt != m['msgid'] and irt not in out:
+                out.append(irt)
+            return out
+
+        # Union-Find over messages present in this bulk batch
+        uf = {mid: mid for mid in by_id}
+
+        def find(x):
+            while uf[x] != x:
+                uf[x] = uf[uf[x]]
+                x = uf[x]
+            return x
+
+        for mid, m in by_id.items():
+            for p in parents_of(m):
+                if p in uf:
+                    rx, ry = find(mid), find(p)
+                    if rx != ry:
+                        uf[rx] = ry
+
+        groups = {}
+        for mid, m in by_id.items():
+            groups.setdefault(find(mid), []).append(m)
+
+        with self._lock:
+            for m in by_id.values():
+                self._seen(m['msgid'], m['ts'], m['subject'], m['from'])
+
+        for comp in groups.values():
+            # Does any mail or referenced parent belong to an already-cached
+            # thread?
+            with self._lock:
+                known = self.idx['messages']
+                topics = set()
+                for m in comp:
+                    t = known.get(m['msgid'], {}).get('topic')
+                    if t and t in self.idx['threads']:
+                        topics.add(t)
+                    for p in parents_of(m):
+                        t = known.get(p, {}).get('topic')
+                        if t and t in self.idx['threads']:
+                            topics.add(t)
+            if len(topics) == 1:
+                topic = next(iter(topics))
+                comp_mids = {m['msgid'] for m in comp}
+                conflict = False
+                with self._reserve_store(comp_mids, topic=topic) as res:
+                    with self._lock:
+                        known = self.idx['messages']
+                        conflict = any(
+                            known.get(m['msgid'], {}).get('topic') not in (
+                                None, '', topic)
+                            and known.get(m['msgid'], {}).get('topic') in
+                            self.idx['threads']
+                            for m in comp)
+                        new_msgs = [m for m in comp
+                                    if not known.get(m['msgid'], {}).get(
+                                        'topic')]
+                    if not conflict:
+                        if not new_msgs:
+                            for m in comp:
+                                for a in m['attachments']:
+                                    a.pop('data', None)
+                            continue
+                        try:
+                            existing = self._thread(topic)
+                        except (Error, OSError, ValueError):
+                            existing = None
+                        if existing is not None:
+                            available = {m['msgid']
+                                         for m in existing['messages']}
+                            available.update(m['msgid'] for m in comp)
+                            missing_parent = any(
+                                p not in available
+                                for m in new_msgs
+                                for p in parents_of(m))
+                            if not missing_parent:
+                                self._save_patch_atts(new_msgs)
+                                merged = {m['msgid']: m
+                                          for m in existing['messages']}
+                                for m in new_msgs:
+                                    merged.setdefault(m['msgid'], m)
+                                self._store_thread(list(merged.values()),
+                                                   existing.get('subject', ''),
+                                                   topic=topic, save=False,
+                                                   _reserved=res)
+                                continue
+                if conflict:
+                    with self._lock:
+                        known = self.idx['messages']
+                        all_mapped = all(
+                            known.get(m['msgid'], {}).get('topic') in
+                            self.idx['threads']
+                            for m in comp)
+                    if all_mapped:
+                        self._save_patch_atts(comp)
+                        self._store_thread(comp, save=False)
+                        continue
+            if len(topics) > 1:
+                with self._lock:
+                    known = self.idx['messages']
+                    all_mapped = all(
+                        known.get(m['msgid'], {}).get('topic') in
+                        self.idx['threads']
+                        for m in comp)
+                if all_mapped:
+                    self._save_patch_atts(comp)
+                    self._store_thread(comp, save=False)
+                    continue
+            if not topics:
+                missing_parent = any(
+                    p not in by_id for m in comp for p in parents_of(m))
+                if not missing_parent:
+                    self._save_patch_atts(comp)
+                    self._store_thread(comp, save=False)
+                    continue
+            # Revived thread whose earlier history is not in cache: leave as
+            # pending so Stage 2 fetches its full t.mbox.gz.
+            for m in comp:
+                for a in m['attachments']:
+                    a.pop('data', None)
+
+    def _walk_ddx_bulk(self, start):
+        """Fetch recent mail since `start` as gzipped mbox pages (up to 1,000
+        messages per request).  Returns True when the bulk endpoint answered,
+        False to fall back to JSON search + per-thread t.mbox.gz."""
+        day = time.strftime('%Y-%m-%d', time.gmtime(start))
+        all_msgs, seen_ids, seen_pages, offset = [], set(), set(), 0
+        truncated = False
+        for page_idx in range(MAX_BULK_PAGES):
+            page_no = page_idx + 1
+            path = '/m/%s/?q=after:%s&x=m&o=%d' % (
+                self.list_name, day, offset)
+            self._set_progress(stage='waiting', page=page_no,
+                               received_bytes=0, total_bytes=None)
+
+            def on_download(received, total):
+                self._set_progress(stage='downloading', page=page_no,
+                                   received_bytes=received, total_bytes=total)
+
+            try:
+                get_wh = getattr(self.fetcher, 'get_with_headers', None)
+                if get_wh is not None:
+                    if _accepts_progress(get_wh):
+                        raw, headers = get_wh(
+                            path, MAX_BULK, host=DDX_HOST,
+                            on_progress=on_download)
+                    else:
+                        raw, headers = get_wh(path, MAX_BULK, host=DDX_HOST)
+                else:
+                    raw = self.fetcher.get(path, MAX_BULK, host=DDX_HOST)
+                    headers = {}
+            except FetchError as e:
+                if e.transient:
+                    raise
+                self._set_progress(**_CLEAR_LIST_PROGRESS)
+                return False
+            trunc = (headers.get('X-Result-Truncated') or
+                     headers.get('x-result-truncated') or '').lower()
+            truncated = trunc == 'true'
+            self._set_progress(stage='parsing', page=page_no,
+                               received_bytes=0, total_bytes=None,
+                               done=len(seen_ids))
+            parsed_new = [0]
+
+            def on_batch(batch):
+                with self._lock:
+                    known = self.idx['messages']
+                    changed = False
+                    for m in batch:
+                        if m['msgid'] not in seen_ids:
+                            parsed_new[0] += 1
+                        prev = known.get(m['msgid'])
+                        if prev is None or (not prev.get('topic') and
+                                            's' not in prev):
+                            changed = True
+                        self._seen(m['msgid'], m['ts'], m['subject'],
+                                   m['from'])
+                    self._st.update(stage='parsing',
+                                    done=len(seen_ids) + parsed_new[0])
+                    if changed:
+                        self._rev += 1
+
+            page_stats = {}
+            parsed = parse_thread_mbox(raw, on_batch=on_batch,
+                                       stats=page_stats)
+            rows = parsed['messages']
+            if not rows:
+                if page_idx == 0:
+                    self._set_progress(**_CLEAR_LIST_PROGRESS)
+                    return False
+                probe = raw
+                if probe[:2] == b'\x1f\x8b':
+                    probe = gzip.decompress(probe)
+                if probe.strip():
+                    self._set_progress(**_CLEAR_LIST_PROGRESS)
+                    raise FetchError(
+                        'bulk archive page %d returned no mails on %s'
+                        % (page_no, self.list_name), True)
+                if truncated:
+                    self._set_progress(**_CLEAR_LIST_PROGRESS)
+                    raise FetchError(
+                        'bulk archive page %d was empty while still truncated '
+                        'on %s' % (page_no, self.list_name), True)
+                break
+            digest = page_stats.get('digest') or hashlib.sha1(raw).digest()
+            if page_idx > 0 and digest in seen_pages:
+                self._set_progress(**_CLEAR_LIST_PROGRESS)
+                raise FetchError(
+                    'bulk archive pagination made no progress on %s'
+                    % self.list_name, True)
+            seen_pages.add(digest)
+            consumed = page_stats.get('raw') or len(rows)
+            seen_ids.update(m['msgid'] for m in rows)
+            self._save_patch_atts(rows)
+            all_msgs.extend(rows)
+            self._set_progress(done=len(seen_ids))
+            if not truncated:
+                break
+            offset += consumed
+        if truncated:
+            self._set_progress(**_CLEAR_LIST_PROGRESS)
+            raise FetchError(
+                'bulk archive scan for %s remained truncated after %d pages'
+                % (self.list_name, MAX_BULK_PAGES), True)
+        self._set_progress(stage='indexing', page=0, received_bytes=0,
+                           total_bytes=None, done=len(seen_ids))
+        self._ingest_bulk_mbox(all_msgs)
+        self._set_progress(**_CLEAR_LIST_PROGRESS)
+        return True
+
     def _walk_ddx(self, start):
-        """What was sent to the list since `start`: one search on
-        pg.ddx.io, a thousand mails to a page."""
+        """What was sent to the list since `start`: bulk mbox when available,
+        otherwise JSON search (a thousand mails to a page)."""
+        if self._walk_ddx_bulk(start):
+            return
         day = time.strftime('%Y-%m-%d', time.gmtime(start))
         found = offset = 0
-        for _page in range(50):
+        has_more = False
+        seen_pages = set()
+        for page_idx in range(MAX_BULK_PAGES):
             raw = self.fetcher.get(
                 '/m/%s/?q=after:%s&format=json&limit=1000&o=%d' % (
                     self.list_name, day, offset), host=DDX_HOST)
             try:
                 page = json.loads(raw.decode('utf-8'))
+                if not isinstance(page, dict) or not isinstance(
+                        page['results'], list):
+                    raise TypeError('results is not a list')
                 rows = [(r['message_id'], int(r['date_unix']),
                          r.get('subject') or '', r.get('from') or '')
                         for r in page['results']]
+                cur_has_more = bool(page.get('has_more'))
             except (ValueError, KeyError, TypeError):
                 raise FetchError('%s did not answer the search on %s the way '
                                  'pgthreads expects; its API may have '
                                  'changed' % (DDX_HOST, self.list_name))
+            digest = hashlib.sha1(json.dumps(
+                rows, sort_keys=True, separators=(',', ':')).encode(
+                'utf-8')).digest()
+            if page_idx > 0 and rows and digest in seen_pages:
+                raise FetchError(
+                    'search pagination made no progress on %s'
+                    % self.list_name, True)
+            if not rows:
+                if cur_has_more or (page_idx > 0 and has_more):
+                    raise FetchError(
+                        'search pagination ended empty while more results '
+                        'remained on %s' % self.list_name, True)
+                has_more = False
+                break
+            seen_pages.add(digest)
             with self._lock:
-                known = self.idx['messages']
                 for msgid, ts, subject, sender in rows:
                     if isinstance(msgid, str) and msgid:
                         self._seen(msgid, ts, subject, sender)
             found += len(rows)
             self._set_status(done=found)
-            if not rows or not page.get('has_more'):
+            has_more = cur_has_more
+            if not has_more:
                 break
             offset += len(rows)
+        if has_more:
+            raise FetchError(
+                'search pagination for %s remained truncated after %d pages'
+                % (self.list_name, MAX_BULK_PAGES), True)
 
     def _walk_list(self, start, stop):
         """Read the list index from start until it passes stop."""
@@ -1136,92 +2020,221 @@ class MailSource:
         try:
             self._load_index()
             self._sync()
-            self._set_status(state='idle', phase='', done=0, total=0, error=None,
-                             error_at=None)
+            self._set_status(state='idle', phase='', done=0, total=0,
+                             error=None, error_at=None,
+                             **_CLEAR_LIST_PROGRESS)
         except FetchError as e:
-            self._set_status(state='idle', phase='', done=0, total=0, error=str(e),
-                             error_at=self._now())
+            self._set_status(state='idle', phase='', done=0, total=0,
+                             error=str(e), error_at=self._now(),
+                             **_CLEAR_LIST_PROGRESS)
         except Exception as e:      # keep the background thread alive
+            log.exception('sync %s failed with unexpected error',
+                          self.list_name)
             self._set_status(state='idle', phase='', done=0, total=0,
                              error='internal error: %r' % (e,),
-                             error_at=self._now())
+                             error_at=self._now(), **_CLEAR_LIST_PROGRESS)
         finally:
             self._sync_lock.release()
         return self.status()
 
+    @staticmethod
+    def _subject_key(subject):
+        return re.sub(r'^(?:(?:re|fwd?)\s*:\s*)+', '',
+                      _squash(subject or ''), flags=re.I).lower()
+
+    def _fetch_pending_ddx(self, pending):
+        """Fetch pending threads from pg.ddx.io with up to DDX_BG_INFLIGHT
+        concurrent workers.  Picks one newest mail per subject per wave so
+        two workers do not fetch the same thread at once."""
+        known = self.idx['messages']
+        total = len(pending)
+        done = [0]
+        dirty = [0]
+        last_err = [None]
+        transient_err = [None]
+        stop = threading.Event()
+        attempted = set()
+        completed = set()
+
+        def worker(msgid):
+            if stop.is_set():
+                return False
+            with self._lock:
+                if known[msgid].get('topic'):
+                    return True
+            with _bg_fetch(self.fetcher):
+                self._fetch_thread(msgid, patches=False, save=False)
+            return True
+
+        try:
+            with ThreadPoolExecutor(max_workers=DDX_BG_INFLIGHT,
+                                    thread_name_prefix='pgthreads-fetch') \
+                    as pool:
+                while not stop.is_set():
+                    wave, seen_subj = [], set()
+                    with self._lock:
+                        for msgid in pending:
+                            if msgid in attempted or known[msgid].get('topic'):
+                                continue
+                            sk = self._subject_key(known[msgid].get('s'))
+                            if sk and sk in seen_subj:
+                                continue
+                            if sk:
+                                seen_subj.add(sk)
+                            attempted.add(msgid)
+                            wave.append(msgid)
+                    if not wave:
+                        break
+                    futs = {pool.submit(worker, m): m for m in wave}
+                    for fut in as_completed(futs):
+                        msgid = futs[fut]
+                        try:
+                            if fut.result():
+                                completed.add(msgid)
+                                dirty[0] += 1
+                        except FetchError as e:
+                            if e.transient:
+                                if transient_err[0] is None:
+                                    transient_err[0] = e
+                                stop.set()
+                            else:
+                                last_err[0] = e
+                                with self._lock:
+                                    known[msgid]['fail'] = \
+                                        known[msgid].get('fail', 0) + 1
+                                completed.add(msgid)
+                                dirty[0] += 1
+                        if dirty[0] >= 10:
+                            self._save_index()
+                            dirty[0] = 0
+                        with self._lock:
+                            done[0] = sum(
+                                1 for m in pending
+                                if known[m].get('topic') or m in completed)
+                        self._set_status(done=min(done[0], total))
+        finally:
+            if dirty[0]:
+                self._save_index()
+        if transient_err[0] is not None:
+            raise transient_err[0]
+        return last_err[0]
+
     def _sync(self):
+        t0 = time.monotonic()
+        c0 = getattr(self.fetcher, 'count', 0)
+        t_list = t_threads = t_patches = 0.0
+        c_list = c_threads = c_patches = 0
+        n_pending = n_todo = 0
         now = self._now()
         window = now - self.days * DAY
-        self._set_status(state='syncing', phase='list', done=0, total=0)
-        covered, cursor = self.idx['covered_from'], self.idx['cursor']
-        if covered is None or cursor is None:
-            self._walk_list(window, now)
-            covered = window
-        else:
-            if covered > window + 3600:
-                # the window grew: read only the older part that is missing
-                self._walk_list(window, covered)
+        try:
+            self._set_status(state='syncing', phase='list', done=0, total=0,
+                             **_CLEAR_LIST_PROGRESS)
+            covered, cursor = self.idx['covered_from'], self.idx['cursor']
+            if covered is None or cursor is None:
+                self._walk_list(window, now)
                 covered = window
-            self._walk_list(max(window, cursor - DAY), now)
-        with self._lock:
-            self.idx['cursor'] = now
-            self.idx['covered_from'] = covered
-            known = self.idx['messages']
-            pending = sorted(
-                (k for k, m in known.items()
-                 if m['ts'] >= window - DAY and not m.get('topic') and
-                 m.get('fail', 0) < 3),
-                key=lambda k: -known[k]['ts'])
-        self._save_index()
-        self._set_status(phase='threads', done=0, total=len(pending))
-        last = None
-        for n, msgid in enumerate(pending):
-            if not known[msgid].get('topic'):
+            else:
+                if covered > window + 3600:
+                    # the window grew: read only the older part that is missing
+                    self._walk_list(window, covered)
+                    covered = window
+                self._walk_list(max(window, cursor - DAY), now)
+            t1 = time.monotonic()
+            c1 = getattr(self.fetcher, 'count', 0)
+            t_list, c_list = t1 - t0, c1 - c0
+            with self._lock:
+                self.idx['cursor'] = now
+                self.idx['covered_from'] = covered
+                known = self.idx['messages']
+                pending = sorted(
+                    (k for k, m in known.items()
+                     if m['ts'] >= window - DAY and not m.get('topic') and
+                     m.get('fail', 0) < 3),
+                    key=lambda k: -known[k]['ts'])
+            n_pending = len(pending)
+            self._save_index()
+            self._set_status(phase='threads', done=0, total=len(pending),
+                             **_CLEAR_LIST_PROGRESS)
+            last = None
+            if self.archive == DDX and pending:
+                last = self._fetch_pending_ddx(pending)
+            else:
+                dirty = 0
                 try:
-                    self._fetch_thread(msgid, patches=False)
+                    for n, msgid in enumerate(pending):
+                        if not known[msgid].get('topic'):
+                            try:
+                                self._fetch_thread(msgid, patches=False,
+                                                   save=False)
+                                dirty += 1
+                            except FetchError as e:
+                                if e.transient:
+                                    raise   # network is down, try again next time
+                                # the site said no to this one mail; after three
+                                # such answers stop asking for it
+                                last = e
+                                with self._lock:
+                                    known[msgid]['fail'] = \
+                                        known[msgid].get('fail', 0) + 1
+                                dirty += 1
+                            if dirty >= 10:
+                                self._save_index()
+                                dirty = 0
+                        self._set_status(done=n + 1)
+                finally:
+                    if dirty:
+                        self._save_index()
+            t2 = time.monotonic()
+            c2 = getattr(self.fetcher, 'count', 0)
+            t_threads, c_threads = t2 - t1, c2 - c1
+            # The list is complete now.  Patches come second, newest thread
+            # first; one that is opened before its turn is fetched right then.
+            with self._lock:
+                todo = sorted((t for t in self.idx['threads'].values()
+                               if t.get('att_missing') and
+                               t.get('att_fail', 0) < 3 and
+                               t['last_ts'] >= window),
+                              key=lambda t: -t['last_ts'])
+                todo = [t['topic'] for t in todo] if self.bulk_patches else []
+            n_todo = len(todo)
+            self._set_status(phase='patches', done=0, total=len(todo),
+                             **_CLEAR_LIST_PROGRESS)
+            for n, topic in enumerate(todo):
+                try:
+                    self._fetch_patches(topic)
                 except FetchError as e:
                     if e.transient:
-                        raise       # network is down, try again next time
-                    # the site said no to this one mail; after three such
-                    # answers stop asking for it
+                        raise
                     last = e
-                    with self._lock:
-                        known[msgid]['fail'] = known[msgid].get('fail', 0) + 1
-                    self._save_index()
-            self._set_status(done=n + 1)
-        # The list is complete now.  Patches come second, newest thread
-        # first; one that is opened before its turn is fetched right then.
-        with self._lock:
-            todo = sorted((t for t in self.idx['threads'].values()
-                           if t.get('att_missing') and
-                           t.get('att_fail', 0) < 3 and
-                           t['last_ts'] >= window),
-                          key=lambda t: -t['last_ts'])
-            todo = [t['topic'] for t in todo] if self.bulk_patches else []
-        self._set_status(phase='patches', done=0, total=len(todo))
-        for n, topic in enumerate(todo):
-            try:
-                self._fetch_patches(topic)
-            except FetchError as e:
-                if e.transient:
-                    raise
-                last = e
-            self._set_status(done=n + 1)
-        with self._lock:
-            self.idx['synced_at'] = self._now()
-            patched = sorted((t for t in self.idx['threads'].values()
-                              if t['n_sets'] and t['last_ts'] >= window),
-                             key=lambda t: -t['last_ts'])
-            patched = [(t['topic'], t['root'], t['subject'], t.get('cf') or [],
-                        t['last_ts']) for t in patched]
-        self._save_index()
-        # The list is up to date.  Last, and only for threads that carry a
-        # patch: which CommitFest entry tracks each, so that the ones that
-        # were committed can leave the list.
-        if self.cf_hook and self.archive == DDX:
-            self.cf_hook(self, patched)
-        if last is not None:
-            raise FetchError('some threads could not be read: %s' % last)
+                self._set_status(done=n + 1)
+            t3 = time.monotonic()
+            c3 = getattr(self.fetcher, 'count', 0)
+            t_patches, c_patches = t3 - t2, c3 - c2
+            with self._lock:
+                self.idx['synced_at'] = self._now()
+                patched = sorted((t for t in self.idx['threads'].values()
+                                  if t['n_sets'] and t['last_ts'] >= window),
+                                 key=lambda t: -t['last_ts'])
+                patched = [(t['topic'], t['root'], t['subject'],
+                            t.get('cf') or [], t['last_ts']) for t in patched]
+            self._save_index()
+            # The list is up to date.  Last, and only for threads that carry a
+            # patch: which CommitFest entry tracks each, so that the ones that
+            # were committed can leave the list.
+            if self.cf_hook and self.archive == DDX:
+                self.cf_hook(self, patched)
+            if last is not None:
+                raise FetchError('some threads could not be read: %s' % last)
+        finally:
+            total_t = time.monotonic() - t0
+            total_c = getattr(self.fetcher, 'count', 0) - c0
+            log.info(
+                'sync %s: list=%.2fs(%dreq) threads=%.2fs(%dreq,pending=%d) '
+                'patches=%.2fs(%dreq,todo=%d) total=%.2fs(%dreq) cached=%d',
+                self.list_name, t_list, c_list, t_threads, c_threads,
+                n_pending, t_patches, c_patches, n_todo, total_t, total_c,
+                len(self.idx['threads']))
 
     def _find_bug(self, number):
         """Message-ID of the report of BUG #number, from the archive search."""
@@ -1271,6 +2284,178 @@ class MailSource:
             self.idx['threads'][topic]['pinned'] = True
         self._save_index()
         return topic
+
+    def search(self, query, limit=40, offset=0):
+        """Search the remote archive for threads matching query."""
+        query = (query or '').strip() if isinstance(query, str) else ''
+        if not query:
+            return {'query': '', 'results': [], 'total': 0,
+                    'has_more': False, 'next_offset': 0}
+        if self.offline:
+            raise Error('searching the archive needs network access, and '
+                        'pgthreads was started with --offline')
+        if self.archive != DDX:
+            raise Error('archive search is only available with %s' % DDX)
+        limit = max(1, min(int(limit or 40), 100))
+        offset = max(0, int(offset or 0))
+        fetch_limit = min(limit * 3, 200)
+        raw = self.fetcher.get(
+            '/api/v2/mail/search?q=%s&list=%s&sort=latest&limit=%d&offset=%d'
+            % (quote(query, safe=''), quote(self.list_name, safe=''),
+               fetch_limit, offset),
+            host=DDX_HOST)
+        try:
+            page = json.loads(raw.decode('utf-8'))
+            if not isinstance(page, dict) or not isinstance(
+                    page.get('results'), list):
+                raise TypeError('results is not a list')
+        except (ValueError, KeyError, TypeError):
+            raise FetchError('%s did not answer the search on %s the way '
+                             'pgthreads expects' % (DDX_HOST, self.list_name))
+        self._fresh()
+        raw_results = page['results']
+        with self._lock:
+            known_msgs = self.idx['messages']
+            known_threads = self.idx['threads']
+            # Deduplicate mails belonging to the same thread, newest first.
+            by_key = {}
+            ordered = []
+            for r in raw_results:
+                msgid = r.get('message_id')
+                if not isinstance(msgid, str) or not msgid:
+                    continue
+                root_id = r.get('thread_root_message_id') or ''
+                subj_raw = _squash(
+                    r.get('thread_root_subject') or r.get('subject') or '')
+                subj_clean = re.sub(r'^(?:(?:re|fwd?)\s*:\s*)+', '',
+                                    subj_raw, flags=re.I) or subj_raw
+                ts_val = int(r.get('date_unix') or 0) or (
+                    _parse_stamp(r.get('date') or '') or 0)
+                author = sender_name(r.get('from') or '')
+                topic = (known_msgs.get(msgid, {}).get('topic') or
+                         (known_msgs.get(root_id, {}).get('topic')
+                          if root_id else None))
+                if topic not in known_threads:
+                    topic = None
+                bug = _BUG.search(subj_clean) if self.list_name == BUGS \
+                    else None
+                tid = r.get('thread_id')
+                key = ('t:' + topic) if topic else (
+                    'id:%s' % tid if tid is not None else (
+                        's:' + subj_clean.lower() if subj_clean
+                        else 'm:' + msgid))
+                item = by_key.get(key)
+                if item is None:
+                    item = {
+                        'topic': topic,
+                        'ref': msgid,
+                        'root': root_id or msgid,
+                        'title': 'BUG #%s' % bug.group(1) if bug else '',
+                        'subject': subj_clean,
+                        'author': author,
+                        'mtime': ts_val,
+                        'list': self.list_name,
+                        'hits': int(r.get('thread_matches') or 1),
+                    }
+                    by_key[key] = item
+                    ordered.append(item)
+                else:
+                    item['hits'] = max(item['hits'] + 1,
+                                       int(r.get('thread_matches') or 1))
+                    if topic and not item['topic']:
+                        item['topic'] = topic
+                    if ts_val > item['mtime']:
+                        item['mtime'] = ts_val
+                        item['ref'] = msgid
+                        if author:
+                            item['author'] = author
+        ordered.sort(key=lambda x: -x['mtime'])
+        return {
+            'query': query,
+            'results': ordered[:limit],
+            'total': int(page.get('total') or len(ordered)),
+            'has_more': bool(page.get('has_more')) and bool(raw_results),
+            'next_offset': offset + len(raw_results),
+        }
+
+    def sync_latest(self, page_size=50, preload=20):
+        """Lightweight periodic sync for pg.ddx.io: fetch the latest page of
+        threads and preload/refresh the newest `preload` threads without
+        downloading a full 30-day bulk archive."""
+        if self.offline or self.archive != DDX:
+            return self.sync()
+        if not self._sync_lock.acquire(False):
+            return self.status()
+        try:
+            self._load_index()
+            self._set_status(state='syncing', phase='list', done=0, total=0,
+                             **_CLEAR_LIST_PROGRESS)
+            res = self.search('after:1996-01-01', limit=page_size, offset=0)
+            items = res['results']
+            todo = []
+            with self._lock:
+                threads = self.idx['threads']
+                for idx_i, it in enumerate(items):
+                    topic = it['topic']
+                    if topic and topic in threads:
+                        # Refresh cached thread if newer mail arrived.
+                        if it['mtime'] > threads[topic].get('last_ts', 0):
+                            todo.append(it['ref'])
+                    elif idx_i < preload:
+                        todo.append(it['ref'])
+            if todo:
+                self._set_status(phase='threads', done=0, total=len(todo),
+                                 **_CLEAR_LIST_PROGRESS)
+                done = 0
+                dirty = 0
+
+                def worker(msgid):
+                    with _bg_fetch(self.fetcher):
+                        self._fetch_thread(msgid, patches=False, save=False)
+
+                try:
+                    with ThreadPoolExecutor(
+                            max_workers=DDX_BG_INFLIGHT,
+                            thread_name_prefix='pgthreads-preload') as pool:
+                        futs = [pool.submit(worker, m) for m in todo]
+                        for fut in as_completed(futs):
+                            try:
+                                fut.result()
+                                dirty += 1
+                            except FetchError as e:
+                                if e.transient:
+                                    log.warning('preload %s transient error: '
+                                                '%s', self.list_name, e)
+                            done += 1
+                            if dirty >= 5:
+                                self._save_index()
+                                dirty = 0
+                            self._set_status(done=done)
+                finally:
+                    if dirty:
+                        self._save_index()
+            now = self._now()
+            with self._lock:
+                self.idx['cursor'] = now
+                self.idx['synced_at'] = now
+                if self.idx['covered_from'] is None:
+                    self.idx['covered_from'] = now - self.days * DAY
+            self._save_index()
+            self._set_status(state='idle', phase='', done=0, total=0,
+                             error=None, error_at=None,
+                             **_CLEAR_LIST_PROGRESS)
+        except FetchError as e:
+            self._set_status(state='idle', phase='', done=0, total=0,
+                             error=str(e), error_at=self._now(),
+                             **_CLEAR_LIST_PROGRESS)
+        except Exception as e:
+            log.exception('sync_latest %s failed', self.list_name)
+            self._set_status(state='idle', phase='', done=0, total=0,
+                             error='internal error: %r' % (e,),
+                             error_at=self._now(), **_CLEAR_LIST_PROGRESS)
+        finally:
+            self._sync_lock.release()
+        return self.status()
 
     def open_ref(self, ref, pin=True):
         """Get one thread by bug number, Message-ID or archive link and,
@@ -1366,6 +2551,8 @@ class Lists:
         self.offline = sources[0].offline
         self.archive = sources[0].archive
         self.now = sources[0]._now
+        self.auto_sync = False
+        self._wake = threading.Event()
 
     def get(self, name=None):
         if not name:
@@ -1443,13 +2630,44 @@ class Lists:
         return max(s.idx['threads'][topic]['last_ts'] for s in self.sources
                    if topic in s.idx['threads'])
 
-    def list_topics(self, name=None, pending=False):
+    def search(self, query, list_name=None, limit=40, offset=0):
+        if list_name:
+            return self.get(list_name).search(query, limit, offset)
+        limit = max(1, min(int(limit or 40), 100))
+        offset = max(0, int(offset or 0))
+        per = max(15, limit)
+        combined = []
+        total = 0
+        has_more = False
+        next_offset = offset
+        seen = set()
+        for s in self.sources:
+            res = s.search(query, per, offset)
+            total += res['total']
+            has_more = has_more or res['has_more']
+            next_offset = max(next_offset, res.get('next_offset', offset))
+            for it in res['results']:
+                key = it['topic'] or (it['list'] + ':' + it['ref'])
+                if key in seen:
+                    continue
+                seen.add(key)
+                combined.append(it)
+        combined.sort(key=lambda x: -x['mtime'])
+        return {
+            'query': (query or '').strip(),
+            'results': combined[:limit],
+            'total': total,
+            'has_more': has_more,
+            'next_offset': next_offset,
+        }
+
+    def list_topics(self, name=None, pending=False, include_old=False):
         """Topics of one list, or of all of them with each thread once.
         With pending, also the threads that were seen but not read yet."""
         seen = {}
         for s in [self.get(name)] if name else self.sources:
-            for t in s.list_topics() + (s.pending_topics() if pending
-                                        else []):
+            for t in s.list_topics(include_old=include_old) + (
+                    s.pending_topics() if pending else []):
                 if t['name'] not in seen or t['mtime'] > \
                         seen[t['name']]['mtime']:
                     seen[t['name']] = t
@@ -1493,5 +2711,32 @@ class Lists:
         self.get(name).set_days(days)
 
     def start(self, interval=0):
+        self.auto_sync = bool(interval > 0 and not self.offline)
+        if self.offline:
+            return
+        if interval <= 0:
+            for s in self.sources:
+                s.start(0)
+            return
+        # Keep on-demand sync threads ready (e.g. "Go further back"), while
+        # one periodic loop syncs lists in priority order: hackers first,
+        # then bugs, then any other lists.
         for s in self.sources:
-            s.start(interval)
+            s.start(0)
+        order = sorted(
+            self.sources,
+            key=lambda s: (0 if s.list_name == 'pgsql-hackers'
+                           else 1 if s.list_name == BUGS else 2))
+
+        def loop():
+            while True:
+                for s in order:
+                    if s.archive == DDX:
+                        s.sync_latest()
+                    else:
+                        s.sync()
+                self._wake.wait(interval)
+                self._wake.clear()
+
+        threading.Thread(target=loop, name='pgthreads-auto-sync',
+                         daemon=True).start()

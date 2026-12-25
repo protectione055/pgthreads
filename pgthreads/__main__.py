@@ -2,6 +2,7 @@
 MCP."""
 
 import argparse
+import logging
 import os
 import sys
 
@@ -48,9 +49,9 @@ def main(argv=None):
 
     s = sub.add_parser('serve', help='run the web UI, HTTP API and /mcp')
     common(s)
-    s.add_argument('--sync-interval', type=float, default=0,
-                   help='sync at start and then every N minutes; the default '
-                        '0 syncs only when you click Sync')
+    s.add_argument('--sync-interval', type=float, default=15,
+                   help='sync at start and then every N minutes (default: 15; '
+                        '0 syncs only when you click Sync)')
     s.add_argument('--host', default='127.0.0.1')
     s.add_argument('-p', '--port', type=int, default=8765)
     s.add_argument('--allow-host', action='append', default=[],
@@ -97,6 +98,9 @@ def main(argv=None):
         return 0
 
     from .server import Server
+    logging.basicConfig(level=logging.INFO,
+                        format='%(asctime)s %(name)s: %(message)s',
+                        stream=sys.stderr)
     if args.host not in ('127.0.0.1', 'localhost', '::1'):
         print('pgthreads: warning: there is no login. Anyone who can reach '
               '%s:%d can read everything here and post comments.' % (
