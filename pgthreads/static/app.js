@@ -17,6 +17,7 @@ const S = {
   openThreads: new Set(), sync: null, syncAll: {}, cf: null, list: null,
   fresh: new Set(),     // mails that were new when the open thread was read
   mine: [],             // the threads the user wrote in, on every list
+  replyDrafts: new Map(),
 };
 // The third tab next to the lists: what concerns the user, wherever it is.
 const YOU = 'you';
@@ -79,6 +80,9 @@ function ago(ts) {
 }
 
 function me() { return (S.cfg && S.cfg.me) || { name: '', email: '' }; }
+function outlook() {
+  return (S.cfg && S.cfg.outlook) || { configured: false, client_id: '', signed_in: false, email: '', name: '' };
+}
 
 // "3 hours ago", for the lines that say how fresh something is
 function agoLong(ts) {
@@ -511,21 +515,97 @@ function renderCf() {
 // ------------------------------------------------------------- sidebar
 
 function renderMe() {
-  $('#me').textContent = me().email || 'Add your email';
+  const ol = outlook();
+  const btn = $('#me');
+  btn.replaceChildren();
+  if (ol.signed_in && ol.email) {
+    put(btn, h('span', { class: 'acct-dot', title: 'Signed in with Outlook' }), ol.email);
+    btn.title = 'Signed in to personal Outlook (' + ol.email + ')';
+  } else if (me().email) {
+    put(btn, me().email + ' · Outlook');
+    btn.title = 'Sign in with your personal Outlook account or manage your email address';
+  } else {
+    put(btn, 'Sign in with Outlook');
+    btn.title = 'Sign in with your personal Outlook account to send replies';
+  }
 }
 
-// No account and no user name: only the address you post to the list from,
-// so that your own threads and mails can be told apart.  `after` runs once
-// it is saved.
+async function refreshAccountState() {
+  const cfg = await api('/api/config');
+  S.cfg.me = cfg.me;
+  S.cfg.outlook = cfg.outlook;
+  renderMe();
+  await loadTopics();
+  if (useRemoteFeed()) loadFeed(true);
+  else renderSidebar();
+  if (!S.topic) renderHome();
+  if (S.topic && S.detail && !hasDraft()) await afterWrite();
+  else if (S.topic && S.detail) updateComposerOutlookUI();
+}
+
 function meDialog(after) {
-  const email = h('input', { type: 'text', value: me().email, placeholder: 'you@example.org', style: 'width:100%', autocomplete: 'email' });
-  showDialog('Your email', [
-    h('label', { class: 'row field' }, 'The address you post to the list from', email,
-      h('span', { class: 'dim' }, 'With it pgthreads can show the threads you wrote in, and mark the comments it finds in ' +
-        'your own mails as sent. Several addresses: separate them with commas. ' +
-        'It is kept on this machine and sent nowhere.')),
+  const ol = outlook();
+  const redirectUri = location.origin + '/api/outlook/callback';
+  const cidInput = h('input', {
+    type: 'text', value: ol.client_id || '',
+    placeholder: '00000000-0000-0000-0000-000000000000',
+    style: 'flex:1', autocomplete: 'off', spellcheck: 'false',
+  });
+  const email = h('input', {
+    type: 'text', value: me().email,
+    placeholder: 'you@outlook.com', style: 'width:100%', autocomplete: 'email',
+  });
+  const signInBtn = h('button', {
+    class: 'primary',
+    onclick: () => run(async () => {
+      const cid = cidInput.value.trim();
+      if (!cid) { cidInput.focus(); throw new Error('Enter your Microsoft App Client ID first.'); }
+      if (cid !== (outlook().client_id || '')) {
+        S.cfg.outlook = await api('/api/outlook/config', { client_id: cid });
+      }
+      const w = window.open('/api/outlook/login', 'pgthreads_outlook', 'width=540,height=680');
+      if (!w) location.href = '/api/outlook/login';
+    }),
+  }, 'Sign in with Outlook');
+
+  const outlookSection = ol.signed_in
+    ? h('div', { class: 'acct-box' },
+      h('div', { class: 'name-row' },
+        h('span', { class: 'acct-dot' }),
+        h('b', null, ol.email || 'Outlook connected'),
+        ol.name ? h('span', { class: 'dim' }, '(' + ol.name + ')') : null,
+        h('span', { class: 'grow' }),
+        h('button', { onclick: () => run(async () => {
+          S.cfg.outlook = await api('/api/outlook/logout', {});
+          renderMe();
+          updateComposerOutlookUI();
+          meDialog(after);
+        }) }, 'Sign out')),
+      h('div', { class: 'dim', style: 'font-size:12px;margin-top:6px' },
+        'Replies sent from the bottom of a Thread go out as plain-text RFC 5322 email via Microsoft Graph MIME with proper In-Reply-To and References headers.'))
+    : h('div', { class: 'acct-box' },
+      h('div', { style: 'font-weight:600;margin-bottom:6px' }, 'Personal Outlook account (for sending replies)'),
+      h('div', { class: 'row name-row', style: 'margin:6px 0' },
+        cidInput,
+        h('button', { onclick: () => run(async () => {
+          S.cfg.outlook = await api('/api/outlook/config', { client_id: cidInput.value.trim() });
+          toast('Client ID saved.');
+        }) }, 'Save ID'),
+        signInBtn),
+      h('details', null,
+        h('summary', null, 'How to get a free personal Microsoft App Client ID (2 min, one-time setup)'),
+        h('ol', null,
+          h('li', null, 'Open ', h('a', { href: 'https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade', target: '_blank', rel: 'noopener noreferrer' }, 'Azure App Registrations'), ' and click ', h('b', null, 'New registration'), '.'),
+          h('li', null, 'Under Supported account types choose ', h('b', null, 'Personal Microsoft accounts only'), '.'),
+          h('li', null, 'Add Redirect URI (Platform: ', h('b', null, 'Mobile and desktop applications'), '): ', h('code', null, redirectUri), '.'),
+          h('li', null, 'Copy the ', h('b', null, 'Application (client) ID'), ' above and click ', h('b', null, 'Sign in with Outlook'), ' (no Client Secret needed).'))));
+
+  showDialog('Outlook & email', [
+    outlookSection,
+    h('label', { class: 'row field' }, 'Mailing list email address(es)', email,
+      h('span', { class: 'dim' }, 'Used to recognize your own threads and mails on the list. Signing in with Outlook adds your Outlook address automatically. Separate multiple addresses with commas.')),
     me().name ? h('div', { class: 'row dim' }, 'On the list you are ', h('b', null, me().name), '.') : null,
-  ], [['Save', async () => {
+  ], [['Save email', async () => {
     S.cfg.me = await api('/api/me', { email: email.value });
     renderMe();
     await loadTopics();
@@ -535,7 +615,6 @@ function meDialog(after) {
     if (S.topic && S.detail) await afterWrite();
     if (after) { await after(); return true; }
   }, true]]);
-  email.focus();
 }
 
 async function readNow(ref, row, list, pin = false) {
@@ -790,9 +869,8 @@ function renderHome() {
     homeSync(),
     md('1. **Pick a thread** on the left: bug reports on `bugs`, patches and discussions on `hackers`. ' +
        'Search keywords directly, or paste an archive link or bug number.\n' +
-       '2. **Read the thread, review the patch.** Click the + next to a line of the patch to comment on it.\n' +
-       '3. **Generate email** turns the comments you pick into a reply for the list. You send it from your own mail ' +
-       'client: pgthreads never posts anything.'),
+       '2. **Read & quote like GitHub.** Select any text in a mail and click **Quote** (or press `r`) to quote it into the reply editor at the bottom. Comment on patch lines on the **Patches** tab and import them into the same reply.\n' +
+       '3. **Send via personal Outlook.** Sign in with your Outlook account at the top right, check the 72-character guide line, preview the exact headers and plain-text body, and send.'),
     h('div', { class: 'section-title' }, 'Let an agent help'),
     md('Connect any MCP client once:\n\n```\nclaude mcp add --transport http pgthreads ' + mcpUrl() + '\n```\n\n' +
        'Then ask it, for example: `review the newest patch of bug 19780 in pgthreads`, or ' +
@@ -848,7 +926,14 @@ async function renderTopic(keepScroll, autoRefresh) {
   $('#main').replaceChildren(root);
   const tid = r.params.get('thread');
   const mail = r.params.get('mail');
+  const compose = r.params.get('compose');
   if (keepScroll) window.scrollTo(0, y);
+  else if (compose && document.getElementById('reply-composer')) {
+    const el = document.getElementById('reply-composer');
+    el.scrollIntoView({ block: 'start' });
+    const ta = el.querySelector('textarea');
+    if (ta) ta.focus();
+  }
   else if (mail && document.getElementById('mail-' + mail)) document.getElementById('mail-' + mail).scrollIntoView({ block: 'start' });
   else if (tid && $('#thread-' + CSS.escape(tid))) {
     const el = $('#thread-' + CSS.escape(tid));
@@ -918,7 +1003,377 @@ function mailBody(text) {
   return out;
 }
 
+function getReplyDraft(topic, d) {
+  let dr = S.replyDrafts.get(topic);
+  if (!dr) {
+    const saved = ls.get('pgthreads.reply.' + topic);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        dr = {
+          replyN: parsed.replyN || (d.messages.length ? d.messages[d.messages.length - 1].n : 1),
+          to: parsed.to || '',
+          cc: parsed.cc || '',
+          subject: parsed.subject || '',
+          inReplyTo: parsed.inReplyTo || '',
+          references: Array.isArray(parsed.references) ? parsed.references : [],
+          body: parsed.body || '',
+          commentIds: new Set(Array.isArray(parsed.commentIds) ? parsed.commentIds : []),
+          quotedMailN: parsed.quotedMailN || null,
+          headersLoadedFor: parsed.headersLoadedFor || null,
+        };
+      } catch (e) { /* ignore corrupt draft */ }
+    }
+  }
+  if (!dr) {
+    const last = d.messages[d.messages.length - 1];
+    dr = {
+      replyN: last ? last.n : 1,
+      to: '', cc: '', subject: '', inReplyTo: '', references: [],
+      body: '', commentIds: new Set(), quotedMailN: null, headersLoadedFor: null,
+    };
+  }
+  S.replyDrafts.set(topic, dr);
+  return dr;
+}
+
+function saveReplyDraft(topic, dr) {
+  if (!dr.body.trim() && !dr.commentIds.size) {
+    ls.set('pgthreads.reply.' + topic, null);
+    return;
+  }
+  ls.set('pgthreads.reply.' + topic, JSON.stringify({
+    replyN: dr.replyN, to: dr.to, cc: dr.cc, subject: dr.subject,
+    inReplyTo: dr.inReplyTo, references: dr.references,
+    body: dr.body, commentIds: [...dr.commentIds],
+    quotedMailN: dr.quotedMailN, headersLoadedFor: dr.headersLoadedFor,
+  }));
+}
+
+function clearReplyDraft(topic, dr) {
+  dr.body = '';
+  dr.commentIds.clear();
+  dr.quotedMailN = null;
+  ls.set('pgthreads.reply.' + topic, null);
+}
+
+// Wrap prose paragraphs to maxLen (default 72) while preserving quoted lines,
+// indented code/diff lines, and long URLs.  Only called when the user clicks
+// the manual Wrap 72 button.
+function wrapPgText(text, maxLen = 72) {
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  let para = [];
+  const flush = () => {
+    if (!para.length) return;
+    const words = para.join(' ').trim().split(/\s+/);
+    let cur = '';
+    for (const w of words) {
+      if (!cur) cur = w;
+      else if (cur.length + 1 + w.length <= maxLen) cur += ' ' + w;
+      else { out.push(cur); cur = w; }
+    }
+    if (cur) out.push(cur);
+    para = [];
+  };
+  for (const line of lines) {
+    const keepRaw = !line.trim() || /^\s*>/.test(line) || /^(\s{2,}|\t)/.test(line) ||
+      /^[+-]{3}\s/.test(line) || /^@@\s/.test(line) || /^https?:\/\/\S+$/.test(line.trim());
+    if (keepRaw) {
+      flush();
+      out.push(line);
+    } else {
+      para.push(line.trim());
+    }
+  }
+  flush();
+  return out.join('\n');
+}
+
+function countLongProseLines(text, limit = 78) {
+  let n = 0;
+  for (const line of String(text || '').split('\n')) {
+    if (line.length <= limit) continue;
+    if (/^\s*>/.test(line) || /^(\s{2,}|\t)/.test(line) || /https?:\/\//.test(line)) continue;
+    n++;
+  }
+  return n;
+}
+
+let activeComposer = null;
+
+function updateComposerOutlookUI() {
+  if (activeComposer && activeComposer.refreshOutlook) activeComposer.refreshOutlook();
+}
+
+function formatQuotedBlock(mail, rawText, includeAttribution) {
+  const cleaned = String(rawText || '').replace(/\r\n/g, '\n').replace(/^\n+|\n+$/g, '');
+  const quoted = cleaned.split('\n').map(l => (l.trim() ? '> ' + l : '>')).join('\n');
+  if (!includeAttribution) return quoted;
+  return 'On ' + mail.date + ' UTC, ' + mail.name + ' wrote:\n' + quoted;
+}
+
+function quoteIntoComposer(mail, text) {
+  if (!activeComposer || !S.detail) return;
+  const cleaned = String(text || '').trim();
+  if (!cleaned) return;
+  activeComposer.insertQuote(mail, cleaned);
+}
+
+let quotePop = null;
+
+function hideQuotePop() {
+  if (quotePop) quotePop.hidden = true;
+}
+
+function selectedMailQuote() {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const text = sel.toString().trim();
+  if (!text) return null;
+  const range = sel.getRangeAt(0);
+  const node = range.commonAncestorContainer.nodeType === 1
+    ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+  if (!node) return null;
+  const mailBodyEl = node.closest('.mail-body');
+  if (!mailBodyEl) return null;
+  const mailEl = mailBodyEl.closest('.mail');
+  if (!mailEl || !mailEl.dataset.mailN || !S.detail) return null;
+  const n = +mailEl.dataset.mailN;
+  const mail = S.detail.messages.find(m => m.n === n);
+  if (!mail) return null;
+  return { mail, text, rect: range.getBoundingClientRect() };
+}
+
+function updateQuotePop() {
+  const hit = selectedMailQuote();
+  if (!hit || !activeComposer) { hideQuotePop(); return; }
+  if (!quotePop) {
+    quotePop = h('button', {
+      id: 'quote-pop', class: 'quote-pop', hidden: true,
+      title: 'Quote selected text into the reply editor (shortcut: r)',
+      onmousedown: e => e.preventDefault(),
+      onclick: () => {
+        const cur = selectedMailQuote();
+        hideQuotePop();
+        if (cur) {
+          quoteIntoComposer(cur.mail, cur.text);
+          const sel = window.getSelection();
+          if (sel) sel.removeAllRanges();
+        }
+      },
+    }, '❝ Quote');
+    document.body.append(quotePop);
+  }
+  const r = hit.rect;
+  const top = Math.max(50, r.top - 36);
+  const left = Math.max(12, Math.min(r.left + r.width / 2 - 42, window.innerWidth - 110));
+  quotePop.style.top = top + 'px';
+  quotePop.style.left = left + 'px';
+  quotePop.hidden = false;
+}
+
+function renderReplyComposer(d) {
+  const topic = d.name;
+  const dr = getReplyDraft(topic, d);
+  const unsentCount = S.act.threads.reduce((n, t) => n + t.comments.filter(c => c.sent_at == null).length, 0);
+
+  const replySel = h('select', { title: 'Which message in this thread you are replying to (sets In-Reply-To & References)' },
+    d.messages.map(m => h('option', { value: String(m.n) }, '#' + m.n + ' · ' + m.name + ' (' + m.date.slice(0, 10) + ')')));
+  replySel.value = String(dr.replyN);
+
+  const toInp = h('input', { type: 'text', value: dr.to, placeholder: 'recipient@example.org' });
+  const ccInp = h('input', { type: 'text', value: dr.cc, placeholder: 'pgsql-hackers@lists.postgresql.org' });
+  const subjInp = h('input', { type: 'text', value: dr.subject, placeholder: 'Re: ' + d.subject });
+  const ta = h('textarea', {
+    class: 'composer-ta',
+    placeholder: 'Write your plain-text reply here…\nTip: select any text in a mail above and click Quote (or press r). The vertical line marks column 72.',
+    spellcheck: 'true',
+  });
+  ta.value = dr.body;
+
+  const cursorInfo = h('span');
+  const patchInfo = h('span');
+  const outlookSlot = h('span', { class: 'name-row' });
+
+  const updateMeta = () => {
+    const val = ta.value;
+    const pos = ta.selectionStart || 0;
+    const before = val.slice(0, pos);
+    const lineNo = before.split('\n').length;
+    const col = pos - before.lastIndexOf('\n') - 1;
+    const lines = val.split('\n');
+    const curLineLen = (lines[lineNo - 1] || '').length;
+    const maxLen = lines.reduce((m, l) => Math.max(m, l.length), 0);
+    cursorInfo.className = curLineLen > 72 ? 'warn' : '';
+    cursorInfo.textContent = 'Ln ' + lineNo + ', Col ' + col + ' (line: ' + curLineLen + '/72 · max: ' + maxLen + ')';
+    patchInfo.textContent = dr.commentIds.size
+      ? '· ' + dr.commentIds.size + ' patch ' + (dr.commentIds.size === 1 ? 'comment' : 'comments') + ' attached'
+      : '';
+  };
+
+  const syncFromInputs = () => {
+    dr.to = toInp.value;
+    dr.cc = ccInp.value;
+    dr.subject = subjInp.value;
+    dr.body = ta.value;
+    saveReplyDraft(topic, dr);
+    updateMeta();
+  };
+
+  const loadHeadersFor = async (mailN, force) => {
+    dr.replyN = +mailN;
+    replySel.value = String(mailN);
+    if (!force && dr.headersLoadedFor === +mailN && (dr.to || dr.subject)) return;
+    try {
+      const hdrs = await api('/api/reply_headers?topic=' + enc(topic) + '&mail=' + enc(mailN));
+      dr.to = (hdrs.to || []).join(', ');
+      dr.cc = (hdrs.cc || []).join(', ');
+      dr.subject = hdrs.subject || '';
+      dr.inReplyTo = hdrs.in_reply_to || '';
+      dr.references = hdrs.references || [];
+      dr.headersLoadedFor = +mailN;
+      toInp.value = dr.to;
+      ccInp.value = dr.cc;
+      subjInp.value = dr.subject;
+      saveReplyDraft(topic, dr);
+    } catch (e) {
+      toast(String(e.message || e), true);
+    }
+  };
+
+  replySel.addEventListener('change', () => loadHeadersFor(+replySel.value, true));
+  for (const inp of [toInp, ccInp, subjInp]) inp.addEventListener('input', syncFromInputs);
+  ta.addEventListener('input', syncFromInputs);
+  ta.addEventListener('keyup', updateMeta);
+  ta.addEventListener('click', updateMeta);
+
+  const insertTextAtCursor = snippet => {
+    const start = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
+    const end = ta.selectionEnd != null ? ta.selectionEnd : ta.value.length;
+    const before = ta.value.slice(0, start);
+    const after = ta.value.slice(end);
+    const lead = before && !before.endsWith('\n\n') ? (before.endsWith('\n') ? '\n' : '\n\n') : '';
+    const trail = '\n\n';
+    ta.value = before + lead + snippet + trail + after;
+    const nextPos = (before + lead + snippet + trail).length;
+    ta.selectionStart = ta.selectionEnd = nextPos;
+    syncFromInputs();
+    ta.focus();
+  };
+
+  const refreshOutlook = () => {
+    const ol = outlook();
+    outlookSlot.replaceChildren();
+    if (ol.signed_in && ol.email) {
+      put(outlookSlot, h('span', { class: 'acct-dot' }), h('span', { class: 'dim' }, 'From: '), h('span', { class: 'mono' }, ol.email));
+    } else {
+      put(outlookSlot, h('button', { class: 'link', onclick: () => meDialog() }, 'Sign in with Outlook to send'));
+    }
+  };
+  refreshOutlook();
+
+  const importBtn = d.sets.length ? h('button', {
+    title: 'Pick unsent patch diff comments and insert them with diff context into this reply',
+    onclick: () => run(() => importCommentsDialog(topic, d.default_set, (text, cids, replyN) => {
+      for (const id of cids) dr.commentIds.add(id);
+      if (replyN && !dr.body.trim()) loadHeadersFor(replyN, true);
+      insertTextAtCursor(text);
+    })),
+  }, 'Import patch comments', unsentCount ? h('span', { class: 'badge' }, unsentCount) : null) : null;
+
+  const wrapBtn = h('button', {
+    title: 'Manually wrap prose paragraphs to 72 characters (keeps quotes, indented code and URLs intact)',
+    onclick: () => {
+      const s = ta.selectionStart, e = ta.selectionEnd;
+      if (s != null && e != null && e > s) {
+        const wrapped = wrapPgText(ta.value.slice(s, e), 72);
+        ta.value = ta.value.slice(0, s) + wrapped + ta.value.slice(e);
+        ta.selectionStart = s;
+        ta.selectionEnd = s + wrapped.length;
+      } else {
+        ta.value = wrapPgText(ta.value, 72);
+      }
+      syncFromInputs();
+      toast('Wrapped prose lines to 72 characters.');
+    },
+  }, 'Wrap 72');
+
+  const clearBtn = h('button', {
+    onclick: () => {
+      if (ta.value.trim() && !confirm('Clear this reply draft?')) return;
+      clearReplyDraft(topic, dr);
+      ta.value = '';
+      updateMeta();
+    },
+  }, 'Clear');
+
+  const sendBtn = h('button', {
+    class: 'primary',
+    onclick: () => run(async () => {
+      if (!outlook().signed_in) {
+        toast('Sign in with your personal Outlook account first.', true);
+        meDialog();
+        return;
+      }
+      if (!ta.value.trim()) { ta.focus(); throw new Error('Write a reply before sending.'); }
+      if (!dr.inReplyTo) await loadHeadersFor(dr.replyN, true);
+      syncFromInputs();
+      confirmSendDialog(topic, d, dr, async () => {
+        clearReplyDraft(topic, dr);
+        ta.value = '';
+        updateMeta();
+        await afterWrite();
+      });
+    }),
+  }, 'Send email');
+
+  const box = h('div', { class: 'composer', id: 'reply-composer' },
+    h('div', { class: 'composer-head' },
+      h('span', { class: 'avatar' }, ((outlook().name || me().name || outlook().email || 'Y')[0] || 'Y').toUpperCase()),
+      h('b', null, 'Reply to thread'),
+      h('span', { class: 'dim' }, 'Replying to'),
+      replySel),
+    h('div', { class: 'composer-headers' },
+      h('label', null, 'To'), toInp,
+      h('label', null, 'Cc'), ccInp,
+      h('label', null, 'Subject'), subjInp),
+    h('div', { class: 'composer-body' },
+      ta,
+      h('div', { class: 'composer-meta' }, cursorInfo, patchInfo)),
+    h('div', { class: 'composer-foot' },
+      importBtn, wrapBtn, clearBtn,
+      h('span', { class: 'grow' }),
+      outlookSlot,
+      sendBtn));
+
+  activeComposer = {
+    topic,
+    refreshOutlook,
+    focusReplyTo(mail) {
+      loadHeadersFor(mail.n, true);
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      ta.focus();
+    },
+    insertQuote(mail, text) {
+      const same = dr.quotedMailN === mail.n && !!ta.value.trim();
+      if (dr.replyN !== mail.n && !ta.value.trim()) loadHeadersFor(mail.n, true);
+      else if (dr.replyN !== mail.n) loadHeadersFor(mail.n, true);
+      dr.quotedMailN = mail.n;
+      const block = formatQuotedBlock(mail, text, !same);
+      insertTextAtCursor(block);
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    },
+  };
+
+  updateMeta();
+  if (!dr.headersLoadedFor || (!dr.to && !dr.subject)) loadHeadersFor(dr.replyN, false);
+  return box;
+}
+
 function tabThread(body) {
+  activeComposer = null;
+  hideQuotePop();
   const d = S.detail, topic = d.name;
   // comments on mail lines were possible in earlier versions; keep showing them
   const onMail = S.act.threads.filter(t => t.set_id === MAIL_SET);
@@ -927,9 +1382,13 @@ function tabThread(body) {
   if (fresh.length) put(body, h('div', { class: 'banner fresh' },
     fresh.length + (fresh.length === 1 ? ' new mail' : ' new mails') + ' since you last looked or wrote. ',
     h('a', { href: href(topic, 'thread', { mail: fresh[0].n }) }, 'Go to the first')));
+  const timeline = h('div', { class: 'mail-timeline' });
   for (const m of d.messages) {
     const mine = onMail.filter(t => t.file === m.file);
-    put(body, h('div', { class: 'mail' + (m.mine ? ' mine' : '') + (S.fresh.has(m.msgid) ? ' fresh' : ''), id: 'mail-' + m.n },
+    put(timeline, h('div', {
+      class: 'mail' + (m.mine ? ' mine' : '') + (S.fresh.has(m.msgid) ? ' fresh' : ''),
+      id: 'mail-' + m.n, 'data-mail-n': String(m.n),
+    },
       h('div', { class: 'mail-head' },
         h('span', { class: 'avatar' }, (m.name[0] || '?').toUpperCase()),
         h('b', null, m.name),
@@ -940,6 +1399,17 @@ function tabThread(body) {
         m.n === 1 && S.detail.bug ? h('span', { class: 'tag' }, 'report') : null,
         h('span', { class: 'dim', title: m.date + ' UTC' }, ago(m.ts)),
         h('span', { class: 'grow' }),
+        h('button', {
+          class: 'mail-act', title: 'Quote this mail into the reply editor',
+          onclick: () => {
+            const unquoted = m.body.split('\n').filter(l => !/^\s*>/.test(l)).join('\n').trim() || m.body.trim();
+            quoteIntoComposer(m, unquoted);
+          },
+        }, 'Quote'),
+        h('button', {
+          class: 'mail-act', title: 'Reply to mail #' + m.n,
+          onclick: () => { if (activeComposer) activeComposer.focusReplyTo(m); },
+        }, 'Reply'),
         h('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer', class: 'dim' }, '#' + m.n + ' in archive')),
       m.attachments.length ? h('div', { class: 'mail-att' }, m.attachments.map(a => a.patch && m.set
         ? h('a', { class: 'chip patch', href: href(topic, 'patches', { set: m.set }), title: 'Review this patch' }, a.name, ' · review')
@@ -949,11 +1419,9 @@ function tabThread(body) {
         where: h('span', { class: 'snippet' }, t.line_text || ''),
       }))) : null));
   }
+  put(body, timeline);
   if (loose.length) put(body, h('div', { class: 'section-title' }, 'Earlier comments on this thread'), loose.map(t => threadBox(t)));
-  put(body, h('div', { class: 'dim', style: 'margin-top:14px' }, d.sets.length
-    ? ['To answer, review the patch on the ', h('a', { href: href(topic, 'patches') }, 'Patches'),
-      ' tab and use Generate email there.']
-    : 'Nobody has posted a patch in this thread yet.'));
+  put(body, renderReplyComposer(d));
 }
 
 // ------------------------------------------------------------ comments
@@ -1329,9 +1797,9 @@ async function tabPatches(body) {
     h('button', { onclick: () => sandboxDialog(topic, setId), title: 'Apply this patch set in a Docker container, build it and start a server you can psql into' }, 'Sandbox'),
     h('button', { onclick: () => openFileDialog(), title: 'Look at any file of the PostgreSQL tree, also one this patch does not touch' }, 'Open a file'),
     h('button', { onclick: () => promptDialog(setId), title: 'A prompt that asks your agent to review this patch set' }, 'Copy prompt for agent'),
-    h('button', { class: 'primary', onclick: () => run(() => emailDialog(setId)),
-      title: 'Turn the comments you pick into a reply for the list. Nothing is sent from here.' },
-    'Generate email', unsent ? h('span', { class: 'badge' }, unsent) : null));
+    h('button', { class: 'primary', onclick: () => go(topic, 'thread', { compose: '1' }),
+      title: 'Open the reply editor at the bottom of the Thread tab and import your patch comments there' },
+    'Reply in Thread', unsent ? h('span', { class: 'badge' }, unsent) : null));
 
   const post = (patch, path) => async (anchor, text) => {
     await api('/api/threads', {
@@ -1516,44 +1984,22 @@ function pickRow(r, picked, update, redo) {
     h('div', { class: 'pick-body' }, r.body)));
 }
 
-async function emailDialog(setId) {
-  const topic = S.detail.name;
-  const e = await api('/api/email?topic=' + enc(topic) + '&set=' + enc(setId));
-  const redo = async () => { await afterWrite(); await emailDialog(setId); };
+async function importCommentsDialog(topic, setId, onInsert) {
+  const e = await api('/api/email?topic=' + enc(topic) + (setId ? '&set=' + enc(setId) : ''));
+  const redo = async () => { await afterWrite(); await importCommentsDialog(topic, setId, onInsert); };
   const picked = new Set(e.unsent.filter(r => r.checked).map(r => r.comment_id));
   const count = h('span', { class: 'dim' });
-  let draftBtn = null;
+  let insertBtn = null;
   const update = () => {
     count.textContent = picked.size + ' of ' + e.unsent.length + ' picked';
-    if (draftBtn) draftBtn.disabled = picked.size === 0;
+    if (insertBtn) insertBtn.disabled = picked.size === 0;
   };
   update();
-  const d = e.draft;
-  const waiting = d ? h('div', { class: 'banner local' },
-    h('b', null, 'Draft #' + d.id), ' from ' + ago(d.created_at) + ' holds ' + d.comment_ids.length +
-    (d.comment_ids.length === 1 ? ' comment' : ' comments') + ' and was not seen on the list yet. Did you send it? ',
-    h('div', { class: 'row-buttons' },
-      h('button', { onclick: () => draftDialog(d, setId) }, 'Show it'),
-      h('button', { onclick: () => run(async () => { await api('/api/email/mark', { draft_id: d.id }); await redo(); }) }, 'Yes, mark as sent'),
-      S.sync && S.sync.offline ? null : h('button', { title: 'Read the thread from ' + S.cfg.archive + ' again and look for your mail', onclick: ev => run(async () => {
-        ev.target.disabled = true;
-        try { await api('/api/sync', { topic }); } finally { ev.target.disabled = false; }
-        const before = d.id;
-        await redo();
-        const still = (await api('/api/email?topic=' + enc(topic) + '&set=' + enc(setId))).draft;
-        if (still && still.id === before) toast('Your mail is not on the list yet, or its text was changed.', true);
-      }) }, 'Check the list'),
-      h('button', { onclick: () => run(async () => { await api('/api/email/discard', { draft_id: d.id }); await redo(); }) }, 'No, discard it'))) : null;
-  showDialog('Reply about ' + e.set, [
-    h('div', { class: 'row' }, 'Pick what goes into your reply to ',
-      h('a', { href: e.reply.url, target: '_blank', rel: 'noopener noreferrer' }, 'mail #' + e.reply.n + ' by ' + e.reply.name),
-      '. pgthreads writes the text; you send it from your own mail client.'),
-    e.local ? h('div', { class: 'banner local' }, e.set + ' is a local patch that the list has not seen. ' +
-      'The reply would answer the last mail of the thread.') : null,
-    waiting,
+  showDialog('Import patch comments (' + e.set + ')', [
+    h('div', { class: 'row dim' }, 'Pick the diff comments to insert into your reply at the bottom of the thread. They will be marked as sent once you send the email.'),
     h('div', { class: 'picks' }, e.unsent.length
       ? e.unsent.map(r => pickRow(r, picked, update, redo))
-      : h('div', { class: 'empty' }, 'No comments are waiting to be sent.')),
+      : h('div', { class: 'empty' }, 'No unsent patch comments yet. Comment on lines in the Patches tab first.')),
     e.sent.length ? h('details', { class: 'sent-list' },
       h('summary', null, 'Already sent (' + e.sent.length + ')'),
       e.sent.map(r => h('div', { class: 'pick' }, h('div', { class: 'grow' },
@@ -1565,40 +2011,47 @@ async function emailDialog(setId) {
             await redo();
           }) }, 'Not sent')),
         h('div', { class: 'pick-body' }, r.body))))) : null,
-    h('div', { class: 'row name-row' }, me().email
-      ? ['Your mails are recognised by ', h('span', { class: 'mono' }, me().email), me().name ? ' (' + me().name + ')' : null]
-      : h('span', { class: 'tag warn' }, 'No email set: pgthreads cannot tell which mails are yours, so nothing is marked as sent by itself'),
-      h('button', { class: 'link', onclick: () => meDialog(() => emailDialog(setId)) }, me().email ? 'Change' : 'Add your email'),
-      me().email ? h('span', { class: 'dim' }, 'After a refresh, they are searched for the comments you drafted.') : null),
     h('div', { class: 'row' }, count),
-  ], [['Generate draft', async () => {
+  ], [['Insert into reply', async () => {
     if (!picked.size) throw new Error('Pick at least one comment.');
-    const draft = await api('/api/email/draft', { topic, set: setId, comment_ids: [...picked] });
-    await afterWrite();
-    draftDialog(draft, setId);
-    return true;
-  }, true, { disabled: () => picked.size === 0, ref: b => { draftBtn = b; } }]], true);
+    const out = await api('/api/email/snippet', { topic, set: e.set, comment_ids: [...picked] });
+    onInsert(out.text, out.comment_ids, out.reply_n);
+  }, true, { disabled: () => picked.size === 0, ref: b => { insertBtn = b; } }]], true);
 }
 
-function draftDialog(d, setId) {
-  const note = h('span', { class: 'dim' });
-  const close = async () => { $('#dlg').close(); await afterWrite(); };
-  showDialog('Draft #' + d.id, [
+function confirmSendDialog(topic, d, dr, onSent) {
+  const ol = outlook();
+  const longLines = countLongProseLines(dr.body, 78);
+  const replyMail = d.messages.find(m => m.n === dr.replyN);
+  showDialog('Confirm & send email', [
+    h('div', { class: 'banner local' },
+      'This will send a real plain-text email from your Outlook account. Messages sent to public PostgreSQL mailing lists cannot be recalled.'),
+    longLines ? h('div', { class: 'banner' },
+      longLines + (longLines === 1 ? ' line exceeds' : ' lines exceed') + ' 78 characters. You can still send as-is, or close and adjust wrapping.') : null,
     h('div', { class: 'meta' },
-      h('div', { class: 'k' }, 'Reply to'), h('div', null,
-        h('a', { href: d.reply_url, target: '_blank', rel: 'noopener noreferrer' }, 'mail #' + d.reply_n + ' in the archive')),
-      h('div', { class: 'k' }, 'Subject'), h('div', { class: 'mono' }, d.subject),
-      h('div', { class: 'k' }, 'In-Reply-To'), h('div', { class: 'mono' }, '<' + d.reply_to + '>')),
-    h('pre', { class: 'draft' }, d.body),
-    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => copyText(d.body, note) }, 'Copy text'), note),
-    h('div', { class: 'row dim' }, 'pgthreads does not send mail. Paste the text into a reply in your mail client and edit it there. ' +
-      'After you send it, Refresh thread finds your mail and marks the comments in it as sent. ' +
-      'If you reword a comment a lot, mark it yourself.'),
-  ], d.status === 'open' ? [
-    ['Back to comments', async () => { await emailDialog(setId); return true; }],
-    ['Discard draft', async () => { await api('/api/email/discard', { draft_id: d.id }); await close(); return true; }],
-    ['Mark as sent', async () => { await api('/api/email/mark', { draft_id: d.id }); await close(); return true; }],
-  ] : [], true);
+      h('div', { class: 'k' }, 'From'), h('div', { class: 'mono' }, (me().name || ol.name ? (me().name || ol.name) + ' <' + ol.email + '>' : ol.email)),
+      h('div', { class: 'k' }, 'To'), h('div', { class: 'mono' }, dr.to || '(none)'),
+      dr.cc ? h('div', { class: 'k' }, 'Cc') : null, dr.cc ? h('div', { class: 'mono' }, dr.cc) : null,
+      h('div', { class: 'k' }, 'Subject'), h('div', { class: 'mono' }, dr.subject),
+      dr.inReplyTo ? h('div', { class: 'k' }, 'In-Reply-To') : null,
+      dr.inReplyTo ? h('div', { class: 'mono' }, '<' + dr.inReplyTo + '>' + (replyMail ? ' (mail #' + replyMail.n + ')' : '')) : null,
+      dr.commentIds.size ? h('div', { class: 'k' }, 'Patch comments') : null,
+      dr.commentIds.size ? h('div', null, dr.commentIds.size + ' comment(s) will be marked as sent') : null),
+    h('pre', { class: 'draft' }, dr.body),
+  ], [['Confirm & Send', async () => {
+    const res = await api('/api/outlook/send', {
+      topic,
+      to: dr.to,
+      cc: dr.cc,
+      subject: dr.subject,
+      body: dr.body,
+      in_reply_to: dr.inReplyTo,
+      references: dr.references,
+      comment_ids: [...dr.commentIds],
+    });
+    await onSent(res);
+    toast('Email sent via Outlook (' + res.from + ').');
+  }, true]], true);
 }
 
 // -------------------------------------------------------- code context
@@ -1859,6 +2312,35 @@ async function init() {
   }));
   window.addEventListener('hashchange', route);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) runPoll(); });
+  document.addEventListener('mouseup', () => setTimeout(updateQuotePop, 10));
+  document.addEventListener('keyup', () => setTimeout(updateQuotePop, 10));
+  document.addEventListener('scroll', hideQuotePop, true);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'r' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (document.querySelector('dialog[open]')) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const hit = selectedMailQuote();
+    if (!hit || !activeComposer) return;
+    e.preventDefault();
+    hideQuotePop();
+    quoteIntoComposer(hit.mail, hit.text);
+    const sel = window.getSelection();
+    if (sel) sel.removeAllRanges();
+  });
+  window.addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data || e.data.type !== 'pgthreads-outlook-auth') return;
+    if (e.data.ok) {
+      run(async () => {
+        await refreshAccountState();
+        const dlg = $('#dlg');
+        if (dlg && dlg.open) dlg.close();
+        toast(e.data.message || 'Signed in with Outlook.');
+      });
+    } else {
+      toast(e.data.message || 'Outlook sign-in failed.', true);
+    }
+  });
   await loadTopics();
   if (useRemoteFeed()) loadFeed(true);
   await route();
