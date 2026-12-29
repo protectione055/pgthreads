@@ -1228,6 +1228,28 @@ function mailBody(text) {
   return out;
 }
 
+const MAX_ATTACHMENTS = 10;
+const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+
+function fmtBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+function readFileBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const s = String(r.result || '');
+      const idx = s.indexOf(',');
+      resolve(idx >= 0 ? s.slice(idx + 1) : s);
+    };
+    r.onerror = () => reject(new Error('Could not read ' + file.name));
+    r.readAsDataURL(file);
+  });
+}
+
 function getReplyDraft(topic, d) {
   let dr = S.replyDrafts.get(topic);
   if (!dr) {
@@ -1244,6 +1266,7 @@ function getReplyDraft(topic, d) {
           references: Array.isArray(parsed.references) ? parsed.references : [],
           body: parsed.body || '',
           commentIds: new Set(Array.isArray(parsed.commentIds) ? parsed.commentIds : []),
+          attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
           quotedMailN: parsed.quotedMailN || null,
           headersLoadedFor: parsed.headersLoadedFor || null,
         };
@@ -1255,29 +1278,40 @@ function getReplyDraft(topic, d) {
     dr = {
       replyN: last ? last.n : 1,
       to: '', cc: '', subject: '', inReplyTo: '', references: [],
-      body: '', commentIds: new Set(), quotedMailN: null, headersLoadedFor: null,
+      body: '', commentIds: new Set(), attachments: [], quotedMailN: null, headersLoadedFor: null,
     };
   }
+  if (!Array.isArray(dr.attachments)) dr.attachments = [];
   S.replyDrafts.set(topic, dr);
   return dr;
 }
 
 function saveReplyDraft(topic, dr) {
-  if (!dr.body.trim() && !dr.commentIds.size) {
+  const atts = Array.isArray(dr.attachments) ? dr.attachments : [];
+  if (!dr.body.trim() && !dr.commentIds.size && !atts.length) {
     ls.set('pgthreads.reply.' + topic, null);
     return;
   }
-  ls.set('pgthreads.reply.' + topic, JSON.stringify({
+  const base = {
     replyN: dr.replyN, to: dr.to, cc: dr.cc, subject: dr.subject,
     inReplyTo: dr.inReplyTo, references: dr.references,
     body: dr.body, commentIds: [...dr.commentIds],
+    attachments: atts,
     quotedMailN: dr.quotedMailN, headersLoadedFor: dr.headersLoadedFor,
-  }));
+  };
+  try {
+    localStorage.setItem('pgthreads.reply.' + topic, JSON.stringify(base));
+  } catch (e) {
+    // If localStorage quota is full, still persist the text draft without attachments.
+    base.attachments = [];
+    ls.set('pgthreads.reply.' + topic, JSON.stringify(base));
+  }
 }
 
 function clearReplyDraft(topic, dr) {
   dr.body = '';
   dr.commentIds.clear();
+  dr.attachments = [];
   dr.quotedMailN = null;
   ls.set('pgthreads.reply.' + topic, null);
 }
@@ -1528,11 +1562,71 @@ function renderReplyComposer(d) {
     },
   }, 'Wrap 72');
 
+  const attList = h('div', { class: 'att-list' });
+  const renderAttachments = () => {
+    attList.replaceChildren();
+    attList.hidden = !dr.attachments.length;
+    for (let i = 0; i < dr.attachments.length; i++) {
+      const a = dr.attachments[i];
+      attList.append(h('span', { class: 'att-chip' },
+        a.name,
+        h('span', { class: 'att-size' }, fmtBytes(a.size)),
+        h('button', {
+          type: 'button',
+          title: 'Remove ' + a.name,
+          onclick: () => {
+            dr.attachments.splice(i, 1);
+            saveReplyDraft(topic, dr);
+            renderAttachments();
+          },
+        }, '×')));
+    }
+  };
+  renderAttachments();
+
+  const addFiles = async (fileList) => {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    let total = dr.attachments.reduce((s, a) => s + (a.size || 0), 0);
+    for (const f of files) {
+      if (dr.attachments.length >= MAX_ATTACHMENTS) {
+        throw new Error('At most ' + MAX_ATTACHMENTS + ' attachments per email.');
+      }
+      if (total + f.size > MAX_ATTACHMENT_BYTES) {
+        throw new Error('Attachments exceed the 3 MB total size limit (' + fmtBytes(total + f.size) + ').');
+      }
+      const b64 = await readFileBase64(f);
+      dr.attachments.push({
+        name: f.name,
+        size: f.size,
+        type: f.type || '',
+        data_b64: b64,
+      });
+      total += f.size;
+    }
+    saveReplyDraft(topic, dr);
+    renderAttachments();
+  };
+
+  const fileInp = h('input', {
+    type: 'file', multiple: true, hidden: true,
+    onchange: () => run(async () => {
+      try { await addFiles(fileInp.files); }
+      finally { fileInp.value = ''; }
+    }),
+  });
+  const attachBtn = h('button', {
+    type: 'button',
+    title: 'Attach patches, logs, or files (up to 3 MB total)',
+    onclick: () => fileInp.click(),
+  }, 'Attach files');
+
   const clearBtn = h('button', {
     onclick: () => {
-      if (ta.value.trim() && !confirm('Clear this reply draft?')) return;
+      if ((ta.value.trim() || dr.attachments.length) && !confirm('Clear this reply draft?')) return;
       clearReplyDraft(topic, dr);
       ta.value = '';
+      renderAttachments();
       updateMeta();
     },
   }, 'Clear');
@@ -1551,6 +1645,7 @@ function renderReplyComposer(d) {
       confirmSendDialog(topic, d, dr, async () => {
         clearReplyDraft(topic, dr);
         ta.value = '';
+        renderAttachments();
         updateMeta();
         await afterWrite();
       });
@@ -1570,11 +1665,23 @@ function renderReplyComposer(d) {
     h('div', { class: 'composer-body' },
       ta,
       h('div', { class: 'composer-meta' }, cursorInfo, patchInfo)),
+    attList,
+    fileInp,
     h('div', { class: 'composer-foot' },
-      importBtn, wrapBtn, clearBtn,
+      attachBtn, importBtn, wrapBtn, clearBtn,
       h('span', { class: 'grow' }),
       outlookSlot,
       sendBtn));
+
+  box.addEventListener('dragover', e => { e.preventDefault(); box.classList.add('drag-over'); });
+  box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('drag-over'); });
+  box.addEventListener('drop', e => {
+    e.preventDefault();
+    box.classList.remove('drag-over');
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      run(() => addFiles(e.dataTransfer.files));
+    }
+  });
 
   activeComposer = {
     topic,
@@ -2266,7 +2373,10 @@ function confirmSendDialog(topic, d, dr, onSent) {
       dr.inReplyTo ? h('div', { class: 'k' }, 'In-Reply-To') : null,
       dr.inReplyTo ? h('div', { class: 'mono' }, '<' + dr.inReplyTo + '>' + (replyMail ? ' (mail #' + replyMail.n + ')' : '')) : null,
       dr.commentIds.size ? h('div', { class: 'k' }, 'Patch comments') : null,
-      dr.commentIds.size ? h('div', null, dr.commentIds.size + ' comment(s) will be marked as sent') : null),
+      dr.commentIds.size ? h('div', null, dr.commentIds.size + ' comment(s) will be marked as sent') : null,
+      dr.attachments && dr.attachments.length ? h('div', { class: 'k' }, 'Attachments') : null,
+      dr.attachments && dr.attachments.length ? h('div', { class: 'mono' },
+        dr.attachments.map(a => a.name + ' (' + fmtBytes(a.size) + ')').join(', ')) : null),
     h('pre', { class: 'draft' }, dr.body),
   ], [['Confirm & Send', async () => {
     const res = await api('/api/mail/send', {
@@ -2278,6 +2388,11 @@ function confirmSendDialog(topic, d, dr, onSent) {
       in_reply_to: dr.inReplyTo,
       references: dr.references,
       comment_ids: [...dr.commentIds],
+      attachments: (dr.attachments || []).map(a => ({
+        filename: a.name,
+        content_type: a.type,
+        data_b64: a.data_b64,
+      })),
     });
     await onSent(res);
     toast('Email sent via ' + (res.provider_label || providerLabel) + ' (' + res.from + ').');

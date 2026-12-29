@@ -11,6 +11,7 @@ import base64
 import email.policy
 import hashlib
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -33,6 +34,66 @@ SCOPES = 'offline_access openid profile email User.Read Mail.Send'
 
 _STATE_TTL = 900
 _TIMEOUT = 30
+MAX_ATTACHMENTS = 10
+MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024
+
+
+def _clean_filename(name):
+    base = os.path.basename(str(name or '').replace('\\', '/')).strip()
+    base = re.sub(r'[\x00-\x1f\x7f]+', '_', base)
+    return base[:180] or 'attachment.bin'
+
+
+def _guess_mime_type(filename, declared=None):
+    low = filename.lower()
+    if low.endswith(('.patch', '.diff')):
+        return 'text', 'x-patch'
+    if low.endswith(('.sql', '.log', '.txt', '.md', '.c', '.h', '.py', '.sh')):
+        return 'text', 'plain'
+    ct = (declared or '').split(';', 1)[0].strip().lower()
+    if '/' in ct and all(re.match(r'^[a-z0-9.+-]+$', p) for p in ct.split('/', 1)):
+        return tuple(ct.split('/', 1))
+    guessed, _enc = mimetypes.guess_type(filename)
+    if guessed and '/' in guessed:
+        return tuple(guessed.split('/', 1))
+    return 'application', 'octet-stream'
+
+
+def parse_attachments(raw_list):
+    """Validate and decode JSON attachment objects into normalized dicts."""
+    if not raw_list:
+        return []
+    if not isinstance(raw_list, list):
+        raise Error('attachments must be a list')
+    if len(raw_list) > MAX_ATTACHMENTS:
+        raise Error('at most %d attachments per email' % MAX_ATTACHMENTS)
+    out = []
+    total = 0
+    for item in raw_list:
+        if not isinstance(item, dict):
+            raise Error('each attachment must be an object')
+        fname = _clean_filename(item.get('filename') or item.get('name'))
+        if isinstance(item.get('data'), (bytes, bytearray)):
+            raw = bytes(item['data'])
+        else:
+            b64 = item.get('data_b64')
+            if not isinstance(b64, str):
+                raise Error('attachment %r is missing data' % fname)
+            try:
+                raw = base64.b64decode(b64.encode('ascii'), validate=True)
+            except Exception:
+                raise Error('attachment %r has invalid base64 data' % fname)
+        total += len(raw)
+        if total > MAX_ATTACHMENT_BYTES:
+            raise Error('attachments exceed the 3 MB total size limit')
+        maintype, subtype = _guess_mime_type(fname, item.get('content_type'))
+        out.append({
+            'filename': fname,
+            'maintype': maintype,
+            'subtype': subtype,
+            'data': raw,
+        })
+    return out
 
 
 def _wrap_msgid(mid):
@@ -124,8 +185,12 @@ def reply_headers(msg, lists=(), my_emails=()):
 
 
 def build_mime(from_addr, from_name, to_addrs, cc_addrs, subject, body,
-               in_reply_to=None, references=None, message_id=None):
+               in_reply_to=None, references=None, message_id=None,
+               attachments=None):
     """Build a strict plain-text RFC 5322 MIME email as CRLF bytes.
+
+    When attachments are provided, builds a multipart/mixed message with a
+    plain-text first part followed by the attached files.
 
     Returns (raw_bytes, message_id).
     """
@@ -178,6 +243,13 @@ def build_mime(from_addr, from_name, to_addrs, cc_addrs, subject, body,
     if not clean_body.endswith('\n'):
         clean_body += '\n'
     msg.set_content(clean_body, subtype='plain', charset='utf-8')
+    for att in parse_attachments(attachments):
+        msg.add_attachment(
+            att['data'],
+            maintype=att['maintype'],
+            subtype=att['subtype'],
+            filename=att['filename'],
+        )
     return msg.as_bytes(policy=email.policy.SMTP), msgid
 
 
@@ -434,13 +506,15 @@ class OutlookClient:
             return tok
 
     def send_mail(self, to_addrs, cc_addrs, subject, body,
-                  in_reply_to=None, references=None, from_name=None):
+                  in_reply_to=None, references=None, from_name=None,
+                  attachments=None):
         """Send a plain-text RFC 5322 email via Microsoft Graph MIME endpoint."""
         tok = self._ensure_token()
         from_addr = (tok.get('email') or '').strip()
         if not from_addr:
             raise Error('Outlook account email is unknown; please sign in again.')
         sender_name = (from_name or tok.get('name') or '').strip()
+        parsed_atts = parse_attachments(attachments)
         raw_mime, msgid = build_mime(
             from_addr=from_addr,
             from_name=sender_name,
@@ -450,6 +524,7 @@ class OutlookClient:
             body=body,
             in_reply_to=in_reply_to,
             references=references,
+            attachments=parsed_atts,
         )
         b64 = base64.b64encode(raw_mime)
         self._http(
@@ -467,4 +542,5 @@ class OutlookClient:
             'to': _normalize_addrs(to_addrs),
             'cc': _normalize_addrs(cc_addrs),
             'subject': ' '.join((subject or '').split()),
+            'attachments': [a['filename'] for a in parsed_atts],
         }

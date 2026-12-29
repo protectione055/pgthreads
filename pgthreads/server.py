@@ -13,7 +13,7 @@ from .patch import Error
 from .store import SESSION_TTL, StoreError
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
-MAX_POST = 5 * 1024 * 1024
+MAX_POST = 8 * 1024 * 1024
 LOCAL_HOSTS = {'127.0.0.1', 'localhost', '::1'}
 SESSION_COOKIE = 'pgthreads_session'
 
@@ -448,7 +448,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(app.mail_send(
                 b.get('topic'), b.get('to'), b.get('cc'), b.get('subject'),
                 b.get('body'), b.get('in_reply_to'), b.get('references'),
-                b.get('comment_ids')))
+                b.get('comment_ids'), b.get('attachments')))
         if p == '/api/outlook/config':
             return self._json(app.outlook_config(b.get('client_id')))
         if p == '/api/outlook/logout':
@@ -457,7 +457,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(app.outlook_send(
                 b.get('topic'), b.get('to'), b.get('cc'), b.get('subject'),
                 b.get('body'), b.get('in_reply_to'), b.get('references'),
-                b.get('comment_ids')))
+                b.get('comment_ids'), b.get('attachments')))
         raise HttpError(404, 'not found')
 
     def _mcp(self, msg):

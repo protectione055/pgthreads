@@ -272,6 +272,71 @@ class AccountsAndMailTest(MailBase):
             self.assertEqual(send_ev[1], 587)
             self.assertEqual(send_ev[2], 'alice.work@gmail.com')
 
+    def test_attachments_mime_limit_and_send(self):
+        from pgthreads.outlook import MAX_ATTACHMENT_BYTES, build_mime
+        from pgthreads.patch import Error
+
+        patch_bytes = b'diff --git a/foo.c b/foo.c\n+int x = 1;\n'
+        bin_bytes = b'\x89PNG\r\n\x1a\n\x00\x01\x02'
+
+        raw, _mid = build_mime(
+            from_addr='alice@gmail.com', from_name='Alice',
+            to_addrs='pgsql-hackers@lists.postgresql.org', cc_addrs=[],
+            subject='Re: [PATCH] test', body='See attached v3 patch.',
+            in_reply_to='parent@example.org',
+            attachments=[
+                {'filename': 'v3-0001-fix.patch',
+                 'data_b64': base64.b64encode(patch_bytes).decode('ascii')},
+                {'filename': 'trace.bin',
+                 'data_b64': base64.b64encode(bin_bytes).decode('ascii')},
+            ],
+        )
+        msg = email.message_from_bytes(raw)
+        self.assertEqual(msg.get_content_type(), 'multipart/mixed')
+        self.assertEqual(msg['In-Reply-To'], '<parent@example.org>')
+        parts = msg.get_payload()
+        self.assertEqual(len(parts), 3)
+        self.assertEqual(parts[0].get_content_type(), 'text/plain')
+        self.assertIn('See attached v3 patch.',
+                      parts[0].get_payload(decode=True).decode('utf-8'))
+        self.assertEqual(parts[1].get_content_type(), 'text/x-patch')
+        self.assertEqual(parts[1].get_filename(), 'v3-0001-fix.patch')
+        self.assertEqual(parts[1].get_payload(decode=True), patch_bytes)
+        self.assertEqual(parts[2].get_content_type(), 'application/octet-stream')
+        self.assertEqual(parts[2].get_filename(), 'trace.bin')
+        self.assertEqual(parts[2].get_payload(decode=True), bin_bytes)
+
+        # Reject > 3 MB total attachments
+        too_big = base64.b64encode(b'x' * (MAX_ATTACHMENT_BYTES + 1)).decode('ascii')
+        with self.assertRaises(Error):
+            build_mime(
+                from_addr='alice@gmail.com', from_name='Alice',
+                to_addrs='a@b.org', cc_addrs=[], subject='Big', body='Hi',
+                attachments=[{'filename': 'huge.bin', 'data_b64': too_big}],
+            )
+
+        # End-to-end send via Gmail SMTP with attachment
+        reg = self.app.register_user('charlie', 'secret789')
+        with self.app.as_user(reg['user']['id']):
+            self.app.mail_connect_smtp('charlie@gmail.com', 'abcd efgh ijkl mnop')
+            hdrs = self.app.reply_headers('bug-19780')
+            sent = self.app.mail_send(
+                topic='bug-19780', to=hdrs['to'], cc=hdrs['cc'],
+                subject=hdrs['subject'], body='Attached patch.',
+                in_reply_to=hdrs['in_reply_to'],
+                references=hdrs['references'],
+                attachments=[{
+                    'filename': 'v3-0001-fix.patch',
+                    'data_b64': base64.b64encode(patch_bytes).decode('ascii'),
+                }],
+            )
+            self.assertEqual(sent['attachments'], ['v3-0001-fix.patch'])
+            send_ev = [e for e in self.smtp_calls if e[0] == 'sendmail'][-1]
+            decoded = email.message_from_bytes(send_ev[4])
+            self.assertEqual(decoded.get_content_type(), 'multipart/mixed')
+            self.assertEqual(decoded.get_payload()[1].get_filename(),
+                             'v3-0001-fix.patch')
+
 
 if __name__ == '__main__':
     unittest.main()

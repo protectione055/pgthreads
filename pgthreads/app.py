@@ -1242,7 +1242,8 @@ class App:
         return self.mail.logout()
 
     def mail_send(self, topic, to, cc, subject, body,
-                  in_reply_to=None, references=None, comment_ids=None):
+                  in_reply_to=None, references=None, comment_ids=None,
+                  attachments=None):
         """Send a plain-text reply via the user's active mail provider and
         mark any included patch comments as sent."""
         if topic:
@@ -1262,6 +1263,7 @@ class App:
             in_reply_to=in_reply_to,
             references=references,
             from_name=self.me().get('name') or None,
+            attachments=attachments,
         )
         if cids:
             self.store.mark_sent(cids)
@@ -1317,7 +1319,8 @@ class App:
         return hdrs
 
     def outlook_send(self, topic, to, cc, subject, body,
-                     in_reply_to=None, references=None, comment_ids=None):
+                     in_reply_to=None, references=None, comment_ids=None,
+                     attachments=None):
         """Send a plain-text reply via the signed-in personal Outlook account
         and mark any included patch comments as sent."""
         if topic:
@@ -1337,6 +1340,7 @@ class App:
             in_reply_to=in_reply_to,
             references=references,
             from_name=self.me().get('name') or None,
+            attachments=attachments,
         )
         if cids:
             self.store.mark_sent(cids)

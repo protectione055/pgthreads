@@ -27,7 +27,7 @@ from .outlook import (AUTH_URL as OUTLOOK_AUTH_URL,
                       SCOPES as OUTLOOK_SCOPES,
                       TOKEN_URL as OUTLOOK_TOKEN_URL,
                       _decode_jwt_payload, _http_call, _normalize_addrs,
-                      build_mime)
+                      build_mime, parse_attachments)
 from .patch import Error
 
 GMAIL_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
@@ -533,7 +533,8 @@ class MailManager:
         return tok
 
     def send_mail(self, to_addrs, cc_addrs, subject, body,
-                  in_reply_to=None, references=None, from_name=None):
+                  in_reply_to=None, references=None, from_name=None,
+                  attachments=None):
         """Send a plain-text RFC 5322 email via the user's active mail provider."""
         with self._lock:
             tok = self._load_token()
@@ -547,6 +548,7 @@ class MailManager:
         if not from_addr:
             raise Error('Connected email address is unknown; please sign in again.')
         sender_name = (from_name or tok.get('name') or '').strip()
+        parsed_atts = parse_attachments(attachments)
         raw_mime, msgid = build_mime(
             from_addr=from_addr,
             from_name=sender_name,
@@ -556,6 +558,7 @@ class MailManager:
             body=body,
             in_reply_to=in_reply_to,
             references=references,
+            attachments=parsed_atts,
         )
 
         if provider == 'outlook':
@@ -614,4 +617,5 @@ class MailManager:
             'to': _normalize_addrs(to_addrs),
             'cc': _normalize_addrs(cc_addrs),
             'subject': ' '.join((subject or '').split()),
+            'attachments': [a['filename'] for a in parsed_atts],
         }
