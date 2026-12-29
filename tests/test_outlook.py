@@ -235,6 +235,33 @@ class OutlookFlowAndAppTest(MailBase):
             srv.shutdown()
             srv.server_close()
 
+    def test_login_respects_forwarded_https_proto(self):
+        from http.client import HTTPConnection
+        self.app.outlook_config('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')
+        srv = Server(self.app, host='127.0.0.1', port=0,
+                     allow_hosts=('pgthreads.example.com',))
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            conn = HTTPConnection('127.0.0.1', port, timeout=5)
+            conn.request('GET', '/api/outlook/login', headers={
+                'Host': 'pgthreads.example.com',
+                'X-Forwarded-Proto': 'https',
+            })
+            resp = conn.getresponse()
+            resp.read()
+            self.assertEqual(resp.status, 302)
+            loc = resp.getheader('Location')
+            q = parse_qs(urlsplit(loc).query)
+            self.assertEqual(
+                q['redirect_uri'][0],
+                'https://pgthreads.example.com/api/outlook/callback')
+            conn.close()
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
 
 if __name__ == '__main__':
     unittest.main()

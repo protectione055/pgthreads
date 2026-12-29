@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 from .commitfest import CommitFest
 from .local import LocalPatches
+from .mail import MailManager
 from .maillist import _EMAIL, FetchError, Lists, MailSource, sender_addr
 from .outlook import OutlookClient, reply_headers as _reply_headers
 from .patch import (COMMIT_MSG, Error, NotFound, compare_patchsets, fits,
@@ -65,6 +66,7 @@ class App:
                 db_path = old       # the tool's first name
         self.store = Store(db_path)
         self.outlook = OutlookClient(source.data_dir, self.store)
+        self.mail = MailManager(source.data_dir, self.store)
         self.local = LocalPatches(os.path.join(source.data_dir, 'local'))
         self.cf = CommitFest(source.data_dir, source.fetcher, source.offline,
                              now=source.now,
@@ -74,11 +76,45 @@ class App:
         self._cache = {}
         self._lock = threading.Lock()
 
+    # ---------------------------------------------------------- auth & users
+
+    def as_user(self, user_id):
+        return self.store.as_user(user_id)
+
+    def user_count(self):
+        return self.store.user_count()
+
+    def register_user(self, username, password):
+        user = self.store.register_user(username, password)
+        token = self.store.create_session(user['id'])
+        return {'user': {'id': user['id'], 'username': user['username']},
+                'token': token}
+
+    def login_user(self, username, password):
+        user = self.store.authenticate_user(username, password)
+        token = self.store.create_session(user['id'])
+        return {'user': {'id': user['id'], 'username': user['username']},
+                'token': token}
+
+    def logout_session(self, token):
+        self.store.delete_session(token)
+
+    def session_user(self, token):
+        return self.store.get_session_user(token)
+
     # ---------------------------------------------------------- the user
 
     def _emails(self):
         return set(filter(None, re.split(r'[\s,]+',
                                          self.store.setting('email') or '')))
+
+    def _add_my_email(self, addr):
+        em = (addr or '').strip().lower()
+        if em and _EMAIL.match(em):
+            emails = self._emails()
+            if em not in emails:
+                emails.add(em)
+                self.set_me(', '.join(sorted(emails)))
 
     def _name_on_list(self, emails):
         """How the list shows whoever writes from these addresses."""
@@ -105,11 +141,14 @@ class App:
             name = self._name_on_list(emails)
             if name:
                 self.store.set_settings({'list_name': name})
-        return {'email': ', '.join(sorted(emails)), 'name': name}
+        ordered = sorted(emails)
+        return {'email': ', '.join(ordered), 'name': name}
 
     def set_me(self, email):
         if email is None:
             email = ''
+        if isinstance(email, list):
+            email = ', '.join(str(x) for x in email if x)
         if not isinstance(email, str):
             raise Error('email must be text')
         emails = sorted({e for e in re.split(r'[\s,;]+',
@@ -1175,7 +1214,63 @@ class App:
             'text': '\n\n'.join(blocks),
         }
 
-    # ----------------------------------------------- Outlook login & send
+    # ----------------------------------------------- Mail providers & send
+
+    def mail_status(self):
+        return self.mail.status()
+
+    def mail_config(self, provider, client_id=None, client_secret=None):
+        return self.mail.set_config(provider, client_id=client_id,
+                                    client_secret=client_secret)
+
+    def mail_login_url(self, provider, redirect_uri):
+        return self.mail.start_auth(provider, redirect_uri)
+
+    def mail_finish(self, provider, code=None, state=None, error=None,
+                    error_description=None):
+        st = self.mail.finish_auth(provider, code=code, state=state,
+                                   error=error,
+                                   error_description=error_description)
+        self._add_my_email(st.get('email'))
+        return {'mail': st, 'me': self.me()}
+
+    def mail_connect_smtp(self, email_addr, app_password, name=''):
+        st = self.mail.connect_gmail_smtp(email_addr, app_password,
+                                          display_name=name)
+        self._add_my_email(st.get('email'))
+        return {'mail': st, 'me': self.me()}
+
+    def mail_logout(self):
+        return self.mail.logout()
+
+    def mail_send(self, topic, to, cc, subject, body,
+                  in_reply_to=None, references=None, comment_ids=None):
+        """Send a plain-text reply via the user's active mail provider and
+        mark any included patch comments as sent."""
+        if topic:
+            self.src.check_topic(topic)
+        cids = []
+        if comment_ids:
+            if (not isinstance(comment_ids, list) or
+                    any(isinstance(x, bool) or not isinstance(x, int)
+                        for x in comment_ids)):
+                raise Error('comment_ids must be a list of integers')
+            cids = sorted(set(comment_ids))
+        res = self.mail.send_mail(
+            to_addrs=to,
+            cc_addrs=cc,
+            subject=subject,
+            body=body,
+            in_reply_to=in_reply_to,
+            references=references,
+            from_name=self.me().get('name') or None,
+        )
+        if cids:
+            self.store.mark_sent(cids)
+        res['marked_comments'] = cids
+        return res
+
+    # ----------------------------------------------- Outlook legacy aliases
 
     def outlook_status(self):
         return self.outlook.status()
@@ -1190,12 +1285,7 @@ class App:
                        error_description=None):
         st = self.outlook.finish_auth(code=code, state=state, error=error,
                                       error_description=error_description)
-        em = (st.get('email') or '').strip().lower()
-        if em and _EMAIL.match(em):
-            emails = self._emails()
-            if em not in emails:
-                emails.add(em)
-                self.set_me(', '.join(sorted(emails)))
+        self._add_my_email(st.get('email'))
         return {'outlook': st, 'me': self.me()}
 
     def outlook_logout(self):
@@ -1219,9 +1309,11 @@ class App:
                 raise Error('mail #%d not found in thread' % (idx + 1))
         m = mails[idx]
         my_addrs = set(self._emails())
-        ol_email = (self.outlook.status().get('email') or '').strip().lower()
-        if ol_email:
-            my_addrs.add(ol_email)
+        for addr in (self.mail.status().get('email'),
+                     self.outlook.status().get('email')):
+            addr = (addr or '').strip().lower()
+            if addr:
+                my_addrs.add(addr)
         hdrs = _reply_headers(m, lists=d.get('lists') or (), my_emails=my_addrs)
         hdrs.update(reply_n=m['n'], reply_name=m['name'], reply_url=m['url'])
         return hdrs

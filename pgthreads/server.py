@@ -4,16 +4,21 @@ import html
 import json
 import mimetypes
 import os
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from . import __version__, sandbox, tools
-from .store import StoreError
 from .patch import Error
+from .store import SESSION_TTL, StoreError
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 MAX_POST = 5 * 1024 * 1024
 LOCAL_HOSTS = {'127.0.0.1', 'localhost', '::1'}
+SESSION_COOKIE = 'pgthreads_session'
+
+_PUBLIC_GET = {'/', '/api/auth/me'}
+_PUBLIC_POST = {'/api/auth/register', '/api/auth/login', '/api/auth/logout'}
 
 
 class HttpError(Exception):
@@ -39,19 +44,57 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- plumbing
 
-    def _send(self, status, body, ctype):
+    def _send(self, status, body, ctype, extra_headers=None):
         self.send_response(status)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
+        for k, v in (extra_headers or ()):
+            self.send_header(k, v)
         self.end_headers()
         if self.command != 'HEAD':
             self.wfile.write(body)
 
-    def _json(self, obj, status=200):
+    def _json(self, obj, status=200, extra_headers=None):
         self._send(status, json.dumps(obj, ensure_ascii=False).encode('utf-8'),
-                   'application/json; charset=utf-8')
+                   'application/json; charset=utf-8',
+                   extra_headers=extra_headers)
+
+    def _scheme(self, host):
+        proto = (self.headers.get('X-Forwarded-Proto') or '').split(',')[0].strip().lower()
+        if proto in ('http', 'https'):
+            return proto
+        ref = self.headers.get('Referer') or ''
+        if ref:
+            parsed = urlsplit(ref)
+            if (parsed.scheme in ('http', 'https') and
+                    parsed.netloc.lower() == host.lower()):
+                return parsed.scheme
+        return 'http'
+
+    def _session_token(self):
+        raw = self.headers.get('Cookie') or ''
+        if not raw:
+            return None
+        jar = SimpleCookie()
+        try:
+            jar.load(raw)
+        except Exception:
+            return None
+        m = jar.get(SESSION_COOKIE)
+        return m.value if m else None
+
+    def _session_cookie_header(self, token, clear=False):
+        host = (self.headers.get('Host') or '127.0.0.1:8765').strip()
+        secure = '; Secure' if self._scheme(host) == 'https' else ''
+        if clear:
+            return ('Set-Cookie',
+                    '%s=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax%s'
+                    % (SESSION_COOKIE, secure))
+        return ('Set-Cookie',
+                '%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s'
+                % (SESSION_COOKIE, token, SESSION_TTL, secure))
 
     def _redirect(self, location):
         self.send_response(302)
@@ -60,12 +103,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
 
-    def _oauth_page(self, ok, message):
+    def _oauth_page(self, ok, message, title='Email Sign-In',
+                    msg_type='pgthreads-mail-auth', provider=''):
         safe_msg = html.escape(message)
-        payload = json.dumps({'type': 'pgthreads-outlook-auth', 'ok': ok,
-                              'message': message})
+        safe_title = html.escape(title)
+        payload = json.dumps({'type': msg_type, 'provider': provider,
+                              'ok': ok, 'message': message})
         page = (
-            '<!doctype html><meta charset="utf-8"><title>Outlook Sign-In</title>'
+            '<!doctype html><meta charset="utf-8"><title>%s</title>'
             '<style>body{font:14px/1.5 -apple-system,sans-serif;padding:32px;'
             'max-width:520px;margin:auto;color:#1f2328}'
             '.bad{color:#cf222e}</style>'
@@ -74,17 +119,15 @@ class Handler(BaseHTTPRequestHandler):
             '<script>try{if(window.opener){window.opener.postMessage(%s,'
             'window.location.origin);if(%s)setTimeout(()=>window.close(),700);}'
             '}catch(e){}</script>'
-            % ('' if ok else 'bad',
-               'Outlook connected' if ok else 'Outlook sign-in failed',
+            % (safe_title,
+               '' if ok else 'bad',
+               '%s connected' % safe_title if ok else '%s failed' % safe_title,
                safe_msg, payload, 'true' if ok else 'false')
         )
         self._send(200 if ok else 400, page.encode('utf-8'),
                    'text/html; charset=utf-8')
 
     def _guard(self, write):
-        # The UI has no login, so only answer requests that were meant for
-        # this server (stops DNS rebinding) and refuse writes that another
-        # web page tries to send from the browser.
         host = self.headers.get('Host', '')
         if _hostname(host) not in self.server.allowed_hosts:
             raise HttpError(403, 'unexpected Host header')
@@ -92,6 +135,11 @@ class Handler(BaseHTTPRequestHandler):
         if write and origin:
             if urlsplit(origin).netloc.lower() != host.strip().lower():
                 raise HttpError(403, 'cross-origin request refused')
+
+    def _is_public(self, path, write):
+        if write:
+            return path in _PUBLIC_POST
+        return path in _PUBLIC_GET or path.startswith('/static/')
 
     def _body(self):
         ctype = self.headers.get('Content-Type', '')
@@ -111,7 +159,16 @@ class Handler(BaseHTTPRequestHandler):
     def _run(self, fn, write=False):
         try:
             self._guard(write)
-            fn()
+            path = urlsplit(self.path).path
+            app = self.server.app
+            user = app.session_user(self._session_token())
+            self._user = user
+            if (self.server.require_auth and not self._is_public(path, write)
+                    and user is None):
+                raise HttpError(401, 'authentication required')
+            uid = user['id'] if user else 0
+            with app.as_user(uid):
+                fn()
         except HttpError as e:
             self._json({'error': str(e)}, e.status)
         except (Error, StoreError) as e:
@@ -139,18 +196,76 @@ class Handler(BaseHTTPRequestHandler):
             return self._static('index.html')
         if p.startswith('/static/'):
             return self._static(p[len('/static/'):])
+        if p == '/api/auth/me':
+            return self._json({
+                'auth_required': bool(self.server.require_auth),
+                'authenticated': self._user is not None,
+                'user': self._user,
+                'has_users': app.user_count() > 0,
+            })
         if p == '/api/config':
             return self._json({'lists': app.src.names,
                                'archive': app.src.archive,
                                'auto_sync': bool(getattr(app.src, 'auto_sync',
                                                          False)),
-                               'version': __version__, 'me': app.me(),
+                               'version': __version__,
+                               'auth_required': bool(self.server.require_auth),
+                               'user': self._user,
+                               'me': app.me(),
+                               'mail': app.mail_status(),
                                'outlook': app.outlook_status()})
+        if p == '/api/mail/status':
+            return self._json(app.mail_status())
+        if p == '/api/mail/login':
+            provider = (q.get('provider') or '').strip()
+            host = (self.headers.get('Host') or '127.0.0.1:8765').strip()
+            scheme = self._scheme(host)
+            if provider == 'gmail_oauth':
+                cb = '/api/mail/gmail/callback'
+            elif provider == 'outlook':
+                cb = '/api/mail/outlook/callback'
+            else:
+                raise HttpError(400, 'unsupported OAuth provider')
+            redirect_uri = '%s://%s%s' % (scheme, host, cb)
+            return self._redirect(app.mail_login_url(provider, redirect_uri))
+        if p == '/api/mail/gmail/callback':
+            try:
+                out = app.mail_finish(
+                    'gmail_oauth',
+                    code=q.get('code'),
+                    state=q.get('state'),
+                    error=q.get('error'),
+                    error_description=q.get('error_description'),
+                )
+                em = out['mail'].get('email') or 'your Gmail account'
+                return self._oauth_page(
+                    True, 'Signed in as %s. You can close this window.' % em,
+                    title='Gmail', provider='gmail_oauth')
+            except (Error, StoreError) as e:
+                return self._oauth_page(False, str(e), title='Gmail',
+                                        provider='gmail_oauth')
+        if p == '/api/mail/outlook/callback':
+            try:
+                out = app.mail_finish(
+                    'outlook',
+                    code=q.get('code'),
+                    state=q.get('state'),
+                    error=q.get('error'),
+                    error_description=q.get('error_description'),
+                )
+                em = out['mail'].get('email') or 'your Outlook account'
+                return self._oauth_page(
+                    True, 'Signed in as %s. You can close this window.' % em,
+                    title='Outlook', provider='outlook')
+            except (Error, StoreError) as e:
+                return self._oauth_page(False, str(e), title='Outlook',
+                                        provider='outlook')
         if p == '/api/outlook/status':
             return self._json(app.outlook_status())
         if p == '/api/outlook/login':
             host = (self.headers.get('Host') or '127.0.0.1:8765').strip()
-            redirect_uri = 'http://%s/api/outlook/callback' % host
+            scheme = self._scheme(host)
+            redirect_uri = '%s://%s/api/outlook/callback' % (scheme, host)
             return self._redirect(app.outlook_login_url(redirect_uri))
         if p == '/api/outlook/callback':
             try:
@@ -161,9 +276,14 @@ class Handler(BaseHTTPRequestHandler):
                     error_description=q.get('error_description'),
                 )
                 em = out['outlook'].get('email') or 'your Outlook account'
-                return self._oauth_page(True, 'Signed in as %s. You can close this window.' % em)
+                return self._oauth_page(
+                    True, 'Signed in as %s. You can close this window.' % em,
+                    title='Outlook', msg_type='pgthreads-outlook-auth',
+                    provider='outlook')
             except (Error, StoreError) as e:
-                return self._oauth_page(False, str(e))
+                return self._oauth_page(
+                    False, str(e), title='Outlook',
+                    msg_type='pgthreads-outlook-auth', provider='outlook')
         if p == '/api/reply_headers':
             return self._json(app.reply_headers(q['topic'], q.get('mail')))
         if p == '/api/rev':
@@ -245,6 +365,21 @@ class Handler(BaseHTTPRequestHandler):
             return self._mcp(b)
         if not isinstance(b, dict):
             raise HttpError(400, 'request body must be a JSON object')
+        if p == '/api/auth/register':
+            out = app.register_user(b.get('username'), b.get('password'))
+            hdr = self._session_cookie_header(out['token'])
+            return self._json({'user': out['user']}, status=201,
+                              extra_headers=[hdr])
+        if p == '/api/auth/login':
+            out = app.login_user(b.get('username'), b.get('password'))
+            hdr = self._session_cookie_header(out['token'])
+            return self._json({'user': out['user']}, extra_headers=[hdr])
+        if p == '/api/auth/logout':
+            tok = self._session_token()
+            if tok:
+                app.logout_session(tok)
+            hdr = self._session_cookie_header('', clear=True)
+            return self._json({'ok': True}, extra_headers=[hdr])
         if p.startswith('/api/sandbox'):
             return self._json(sandbox.http_post(app, p, b))
         if p == '/api/threads':
@@ -299,6 +434,21 @@ class Handler(BaseHTTPRequestHandler):
         if p == '/api/email/snippet':
             return self._json(app.email_snippet(
                 b['topic'], b.get('set'), b.get('comment_ids')))
+        if p == '/api/mail/config':
+            return self._json(app.mail_config(
+                b.get('provider'),
+                client_id=b.get('client_id'),
+                client_secret=b.get('client_secret')))
+        if p == '/api/mail/gmail/smtp':
+            return self._json(app.mail_connect_smtp(
+                b.get('email'), b.get('app_password'), b.get('name') or ''))
+        if p == '/api/mail/logout':
+            return self._json(app.mail_logout())
+        if p == '/api/mail/send':
+            return self._json(app.mail_send(
+                b.get('topic'), b.get('to'), b.get('cc'), b.get('subject'),
+                b.get('body'), b.get('in_reply_to'), b.get('references'),
+                b.get('comment_ids')))
         if p == '/api/outlook/config':
             return self._json(app.outlook_config(b.get('client_id')))
         if p == '/api/outlook/logout':
@@ -330,10 +480,11 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = True
 
     def __init__(self, app, host='127.0.0.1', port=8765, verbose=False,
-                 allow_hosts=()):
+                 allow_hosts=(), require_auth=False):
         ThreadingHTTPServer.__init__(self, (host, port), Handler)
         self.app = app
         self.verbose = verbose
+        self.require_auth = bool(require_auth)
         self.allowed_hosts = set(LOCAL_HOSTS) | {h.lower() for h in allow_hosts}
         if host not in ('', '0.0.0.0', '::'):
             self.allowed_hosts.add(host.lower())

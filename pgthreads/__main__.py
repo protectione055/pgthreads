@@ -56,6 +56,8 @@ def main(argv=None):
     s.add_argument('-p', '--port', type=int, default=8765)
     s.add_argument('--allow-host', action='append', default=[],
                    help='extra Host header name to accept')
+    s.add_argument('--no-auth', action='store_true',
+                   help='disable built-in user login (local single-user mode)')
     s.add_argument('-v', '--verbose', action='store_true',
                    help='log every request')
 
@@ -101,11 +103,12 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO,
                         format='%(asctime)s %(name)s: %(message)s',
                         stream=sys.stderr)
-    if args.host not in ('127.0.0.1', 'localhost', '::1'):
-        print('pgthreads: warning: there is no login. Anyone who can reach '
-              '%s:%d can read everything here and post comments.' % (
+    if args.no_auth and args.host not in ('127.0.0.1', 'localhost', '::1'):
+        print('pgthreads: warning: --no-auth is enabled on %s:%d. Anyone who '
+              'can reach it can read everything here and post comments.' % (
                   args.host, args.port), file=sys.stderr)
-    srv = Server(app, args.host, args.port, args.verbose, args.allow_host)
+    srv = Server(app, args.host, args.port, args.verbose, args.allow_host,
+                 require_auth=not args.no_auth)
     host = '[%s]' % args.host if ':' in args.host else args.host
     print('pgthreads %s' % __version__)
     print('  lists:    %s, read from %s%s' % (

@@ -1,15 +1,36 @@
-"""Comments and mail drafts in one SQLite file.  Safe for several writers."""
+"""Comments, mail drafts, users and sessions in one SQLite file.
 
+Safe for several writers.  All user-owned records (threads/comments, drafts,
+settings, marks, seen) are isolated by user_id, scoped via Store.as_user().
+"""
+
+import hashlib
+import hmac
 import os
+import re
+import secrets
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INTEGER NOT NULL);
 INSERT OR IGNORE INTO meta(k, v) VALUES('rev', 0);
+CREATE TABLE IF NOT EXISTS users(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 CREATE TABLE IF NOT EXISTS threads(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 0,
     topic TEXT NOT NULL, set_id TEXT NOT NULL DEFAULT '',
     patch TEXT NOT NULL DEFAULT '', file TEXT NOT NULL DEFAULT '',
     side TEXT NOT NULL DEFAULT 'new', line INTEGER, line_text TEXT,
@@ -23,6 +44,7 @@ CREATE TABLE IF NOT EXISTS comments(
     body TEXT NOT NULL, created_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS drafts(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 0,
     topic TEXT NOT NULL, set_id TEXT NOT NULL,
     author TEXT NOT NULL, subject TEXT NOT NULL, reply_to TEXT NOT NULL,
     reply_n INTEGER, body TEXT NOT NULL,
@@ -32,10 +54,22 @@ CREATE TABLE IF NOT EXISTS draft_comments(
     draft_id INTEGER NOT NULL REFERENCES drafts(id),
     comment_id INTEGER NOT NULL REFERENCES comments(id),
     PRIMARY KEY(draft_id, comment_id));
-CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS marks(
-    topic TEXT PRIMARY KEY, mark TEXT NOT NULL, at REAL NOT NULL);
-CREATE TABLE IF NOT EXISTS seen(topic TEXT PRIMARY KEY, ts REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS user_settings(
+    user_id INTEGER NOT NULL DEFAULT 0,
+    k TEXT NOT NULL,
+    v TEXT NOT NULL,
+    PRIMARY KEY(user_id, k));
+CREATE TABLE IF NOT EXISTS user_marks(
+    user_id INTEGER NOT NULL DEFAULT 0,
+    topic TEXT NOT NULL,
+    mark TEXT NOT NULL,
+    at REAL NOT NULL,
+    PRIMARY KEY(user_id, topic));
+CREATE TABLE IF NOT EXISTS user_seen(
+    user_id INTEGER NOT NULL DEFAULT 0,
+    topic TEXT NOT NULL,
+    ts REAL NOT NULL,
+    PRIMARY KEY(user_id, topic));
 CREATE INDEX IF NOT EXISTS threads_topic ON threads(topic);
 CREATE INDEX IF NOT EXISTS comments_thread ON comments(thread_id);
 CREATE INDEX IF NOT EXISTS drafts_topic ON drafts(topic);
@@ -53,6 +87,8 @@ DRAFT_STATES = ('open', 'sent', 'discarded', 'replaced')
 # What the user can say about a thread to get it out of the list.
 MARKS = ('ignored', 'committed')
 MAX_BODY = 64 * 1024
+SESSION_TTL = 30 * 86400
+_USERNAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{1,31}$')
 
 
 class StoreError(Exception):
@@ -83,9 +119,35 @@ def check_body(body, what='body'):
     return body.strip()
 
 
+def hash_password(password):
+    salt = secrets.token_bytes(16)
+    dk = hashlib.scrypt(password.encode('utf-8'), salt=salt,
+                        n=16384, r=8, p=1, dklen=32)
+    return 'scrypt$%s$%s' % (salt.hex(), dk.hex())
+
+
+def verify_password(password, stored):
+    try:
+        alg, salt_hex, dk_hex = stored.split('$', 2)
+        if alg != 'scrypt':
+            return False
+        salt = bytes.fromhex(salt_hex)
+        expected = bytes.fromhex(dk_hex)
+        actual = hashlib.scrypt(password.encode('utf-8'), salt=salt,
+                                n=16384, r=8, p=1, dklen=len(expected))
+        return hmac.compare_digest(actual, expected)
+    except Exception:
+        return False
+
+
+def _hash_token(token):
+    return hashlib.sha256(token.encode('utf-8')).hexdigest()
+
+
 class Store:
     def __init__(self, path):
         self.path = path
+        self._tls = threading.local()
         d = os.path.dirname(path)
         if d:
             os.makedirs(d, exist_ok=True)
@@ -93,18 +155,55 @@ class Store:
         try:
             c.execute('PRAGMA journal_mode=WAL')
             c.executescript(SCHEMA)
-            have = {r[1] for r in c.execute('PRAGMA table_info(comments)')}
-            for name, kind in COMMENT_COLUMNS:
-                if name not in have:
-                    try:
-                        c.execute('ALTER TABLE comments ADD COLUMN %s %s'
-                                  % (name, kind))
-                    except sqlite3.OperationalError:
-                        pass        # another process added it just now
+            self._migrate(c)
             self._adopt_reviews(c)
             c.commit()
         finally:
             c.close()
+
+    @staticmethod
+    def _migrate(c):
+        have = {r[1] for r in c.execute('PRAGMA table_info(comments)')}
+        for name, kind in COMMENT_COLUMNS:
+            if name not in have:
+                try:
+                    c.execute('ALTER TABLE comments ADD COLUMN %s %s'
+                              % (name, kind))
+                except sqlite3.OperationalError:
+                    pass        # another process added it just now
+
+        for tbl in ('threads', 'drafts'):
+            cols = {r[1] for r in c.execute('PRAGMA table_info(%s)' % tbl)}
+            if 'user_id' not in cols:
+                try:
+                    c.execute('ALTER TABLE %s ADD COLUMN user_id INTEGER '
+                              'NOT NULL DEFAULT 0' % tbl)
+                except sqlite3.OperationalError:
+                    pass
+
+        c.execute('CREATE INDEX IF NOT EXISTS threads_user_topic '
+                  'ON threads(user_id, topic)')
+        c.execute('CREATE INDEX IF NOT EXISTS drafts_user_topic '
+                  'ON drafts(user_id, topic)')
+
+        if not c.execute("SELECT 1 FROM meta WHERE k = 'multiuser_v1'"
+                         ).fetchone():
+            tables = {r[0] for r in c.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if 'settings' in tables:
+                c.execute(
+                    'INSERT OR IGNORE INTO user_settings(user_id, k, v) '
+                    'SELECT 0, k, v FROM settings')
+            if 'marks' in tables:
+                c.execute(
+                    'INSERT OR IGNORE INTO user_marks(user_id, topic, mark, at) '
+                    'SELECT 0, topic, mark, at FROM marks')
+            if 'seen' in tables:
+                c.execute(
+                    'INSERT OR IGNORE INTO user_seen(user_id, topic, ts) '
+                    'SELECT 0, topic, ts FROM seen')
+            c.execute("INSERT OR IGNORE INTO meta(k, v) "
+                      "VALUES('multiuser_v1', 1)")
 
     @staticmethod
     def _adopt_reviews(c):
@@ -125,14 +224,26 @@ class Store:
             if not body:
                 continue
             cur = c.execute(
-                'INSERT INTO threads(topic, set_id, created_at, updated_at) '
-                'VALUES(?,?,?,?)', [r[0], r[1], r[7], r[7]])
+                'INSERT INTO threads(user_id, topic, set_id, created_at, '
+                'updated_at) VALUES(0,?,?,?,?)', [r[0], r[1], r[7], r[7]])
             c.execute(
                 'INSERT INTO comments(thread_id, author, author_kind, model, '
                 'body, created_at) VALUES(?,?,?,?,?,?)',
                 [cur.lastrowid, r[2], r[3], r[4], body, r[7]])
         c.execute("INSERT OR IGNORE INTO meta(k, v) "
                   "VALUES('reviews_adopted', 1)")
+
+    def current_user_id(self):
+        return getattr(self._tls, 'user_id', 0)
+
+    @contextmanager
+    def as_user(self, user_id):
+        prev = getattr(self._tls, 'user_id', 0)
+        self._tls.user_id = int(user_id) if user_id is not None else 0
+        try:
+            yield
+        finally:
+            self._tls.user_id = prev
 
     def _connect(self):
         c = sqlite3.connect(self.path, timeout=15, isolation_level=None)
@@ -163,6 +274,102 @@ class Store:
         finally:
             c.close()
 
+    # ---- users & sessions
+
+    def user_count(self):
+        with self._read() as c:
+            return c.execute('SELECT count(*) FROM users').fetchone()[0]
+
+    def register_user(self, username, password):
+        if not isinstance(username, str) or not isinstance(password, str):
+            raise StoreError('username and password must be text')
+        uname = username.strip()
+        if not _USERNAME_RE.match(uname):
+            raise StoreError(
+                'username must be 2-32 characters (letters, digits, _, ., -)')
+        if len(password) < 6:
+            raise StoreError('password must be at least 6 characters')
+        if len(password) > 256:
+            raise StoreError('password is too long')
+        pw_hash = hash_password(password)
+        now = time.time()
+        with self._write(bump=False) as c:
+            existing = c.execute(
+                'SELECT 1 FROM users WHERE username = ?', [uname]).fetchone()
+            if existing:
+                raise StoreError('username %r is already taken' % uname)
+            is_first = c.execute('SELECT count(*) FROM users').fetchone()[0] == 0
+            cur = c.execute(
+                'INSERT INTO users(username, password_hash, created_at) '
+                'VALUES(?, ?, ?)', [uname, pw_hash, now])
+            uid = cur.lastrowid
+            if is_first:
+                # Adopt any pre-multiuser local data into the first user.
+                c.execute('UPDATE threads SET user_id = ? WHERE user_id = 0',
+                          [uid])
+                c.execute('UPDATE drafts SET user_id = ? WHERE user_id = 0',
+                          [uid])
+                c.execute('UPDATE OR IGNORE user_settings SET user_id = ? '
+                          'WHERE user_id = 0', [uid])
+                c.execute('DELETE FROM user_settings WHERE user_id = 0')
+                c.execute('UPDATE OR IGNORE user_marks SET user_id = ? '
+                          'WHERE user_id = 0', [uid])
+                c.execute('DELETE FROM user_marks WHERE user_id = 0')
+                c.execute('UPDATE OR IGNORE user_seen SET user_id = ? '
+                          'WHERE user_id = 0', [uid])
+                c.execute('DELETE FROM user_seen WHERE user_id = 0')
+        return {'id': uid, 'username': uname, 'created_at': now,
+                'adopted_legacy': is_first}
+
+    def authenticate_user(self, username, password):
+        if not isinstance(username, str) or not isinstance(password, str):
+            raise StoreError('Invalid username or password')
+        uname = username.strip()
+        if not uname or not password:
+            raise StoreError('Invalid username or password')
+        with self._read() as c:
+            row = c.execute(
+                'SELECT id, username, password_hash, created_at FROM users '
+                'WHERE username = ?', [uname]).fetchone()
+        if not row or not verify_password(password, row['password_hash']):
+            err = StoreError('Invalid username or password')
+            err.status = 401
+            raise err
+        return {'id': row['id'], 'username': row['username'],
+                'created_at': row['created_at']}
+
+    def create_session(self, user_id, ttl=SESSION_TTL):
+        token = secrets.token_urlsafe(32)
+        now = time.time()
+        with self._write(bump=False) as c:
+            c.execute('DELETE FROM sessions WHERE expires_at <= ?', [now])
+            c.execute(
+                'INSERT INTO sessions(token_hash, user_id, created_at, '
+                'expires_at) VALUES(?, ?, ?, ?)',
+                [_hash_token(token), int(user_id), now, now + ttl])
+        return token
+
+    def get_session_user(self, token):
+        if not token or not isinstance(token, str):
+            return None
+        now = time.time()
+        with self._read() as c:
+            row = c.execute(
+                'SELECT u.id, u.username FROM sessions s '
+                'JOIN users u ON u.id = s.user_id '
+                'WHERE s.token_hash = ? AND s.expires_at > ?',
+                [_hash_token(token), now]).fetchone()
+        if not row:
+            return None
+        return {'id': row['id'], 'username': row['username']}
+
+    def delete_session(self, token):
+        if not token or not isinstance(token, str):
+            return
+        with self._write(bump=False) as c:
+            c.execute('DELETE FROM sessions WHERE token_hash = ?',
+                      [_hash_token(token)])
+
     # ---- reads
 
     def rev(self):
@@ -190,7 +397,8 @@ class Store:
         return threads
 
     def threads(self, topic, set_id=None, state=None):
-        where, args = 'topic = ?', [topic]
+        uid = self.current_user_id()
+        where, args = 'user_id = ? AND topic = ?', [uid, topic]
         if set_id is not None:
             where += ' AND set_id = ?'
             args.append(set_id)
@@ -202,34 +410,43 @@ class Store:
             return self._thread_rows(c, where, args)
 
     def thread(self, thread_id):
+        uid = self.current_user_id()
         with self._read() as c:
-            rows = self._thread_rows(c, 'id = ?', [thread_id])
+            rows = self._thread_rows(c, 'user_id = ? AND id = ?',
+                                     [uid, thread_id])
         if not rows:
             raise StoreError('no such thread: %r' % (thread_id,))
         return rows[0]
 
     def setting(self, key):
+        uid = self.current_user_id()
         with self._read() as c:
-            row = c.execute('SELECT v FROM settings WHERE k = ?',
-                            [key]).fetchone()
+            row = c.execute(
+                'SELECT v FROM user_settings WHERE user_id = ? AND k = ?',
+                [uid, key]).fetchone()
         return row[0] if row else None
 
     def set_settings(self, pairs):
+        uid = self.current_user_id()
         with self._write() as c:
             for k, v in pairs.items():
-                c.execute('INSERT OR REPLACE INTO settings(k, v) VALUES(?, ?)',
-                          [k, v])
+                c.execute(
+                    'INSERT OR REPLACE INTO user_settings(user_id, k, v) '
+                    'VALUES(?, ?, ?)', [uid, k, v])
 
     def marks(self):
         """{topic: {'mark', 'at'}} for the threads the user set aside."""
+        uid = self.current_user_id()
         with self._read() as c:
             return {r[0]: {'mark': r[1], 'at': r[2]} for r in c.execute(
-                'SELECT topic, mark, at FROM marks')}
+                'SELECT topic, mark, at FROM user_marks WHERE user_id = ?',
+                [uid])}
 
     def set_mark(self, topic, mark, keep=False):
         """mark: one of MARKS, or None to put the thread back.  With keep,
         putting it back is remembered ('keep'), for a thread that would
         otherwise be set aside again by itself."""
+        uid = self.current_user_id()
         if mark is None and keep:
             mark = 'keep'
         elif mark is not None and mark not in MARKS:
@@ -237,51 +454,62 @@ class Store:
                              % ', '.join(MARKS))
         with self._write() as c:
             if mark is None:
-                c.execute('DELETE FROM marks WHERE topic = ?', [topic])
+                c.execute(
+                    'DELETE FROM user_marks WHERE user_id = ? AND topic = ?',
+                    [uid, topic])
             else:
-                c.execute('INSERT OR REPLACE INTO marks(topic, mark, at) '
-                          'VALUES(?, ?, ?)', [topic, mark, time.time()])
+                c.execute(
+                    'INSERT OR REPLACE INTO user_marks(user_id, topic, mark, '
+                    'at) VALUES(?, ?, ?, ?)', [uid, topic, mark, time.time()])
 
     def seen(self):
         """{topic: the time of the newest mail the user has looked at}."""
+        uid = self.current_user_id()
         with self._read() as c:
             return {r[0]: r[1] for r in c.execute(
-                'SELECT topic, ts FROM seen')}
+                'SELECT topic, ts FROM user_seen WHERE user_id = ?', [uid])}
 
     def set_seen(self, topic, ts):
         """Only ever forward.  The page that asked already knows, so this
         does not count as a change others have to pick up."""
+        uid = self.current_user_id()
         with self._write(bump=False) as c:
-            row = c.execute('SELECT ts FROM seen WHERE topic = ?',
-                            [topic]).fetchone()
+            row = c.execute(
+                'SELECT ts FROM user_seen WHERE user_id = ? AND topic = ?',
+                [uid, topic]).fetchone()
             if row is None or row[0] < ts:
-                c.execute('INSERT OR REPLACE INTO seen(topic, ts) '
-                          'VALUES(?, ?)', [topic, ts])
+                c.execute(
+                    'INSERT OR REPLACE INTO user_seen(user_id, topic, ts) '
+                    'VALUES(?, ?, ?)', [uid, topic, ts])
                 return ts
             return row[0]
 
     def open_counts(self):
+        uid = self.current_user_id()
         with self._read() as c:
             return {r[0]: r[1] for r in c.execute(
-                'SELECT topic, count(*) FROM threads WHERE resolved = 0 '
-                'GROUP BY topic')}
+                'SELECT topic, count(*) FROM threads '
+                'WHERE user_id = ? AND resolved = 0 GROUP BY topic', [uid])}
 
     def reviewed_topics(self):
-        """Topics where comments or email drafts exist locally."""
+        """Topics where comments or email drafts exist locally for this user."""
+        uid = self.current_user_id()
         with self._read() as c:
             rows = c.execute(
-                'SELECT DISTINCT topic FROM threads '
-                'UNION SELECT DISTINCT topic FROM drafts').fetchall()
+                'SELECT DISTINCT topic FROM threads WHERE user_id = ? '
+                'UNION SELECT DISTINCT topic FROM drafts WHERE user_id = ?',
+                [uid, uid]).fetchall()
             return {r[0] for r in rows}
 
     # ---- comments
 
     @staticmethod
-    def _insert_thread(c, topic, anchor, body, author, now):
+    def _insert_thread(c, uid, topic, anchor, body, author, now):
         cur = c.execute(
-            'INSERT INTO threads(topic, set_id, patch, file, side, line, '
-            'line_text, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
-            [topic, anchor.get('set_id') or '', anchor.get('patch') or '',
+            'INSERT INTO threads(user_id, topic, set_id, patch, file, side, '
+            'line, line_text, created_at, updated_at) '
+            'VALUES(?,?,?,?,?,?,?,?,?,?)',
+            [uid, topic, anchor.get('set_id') or '', anchor.get('patch') or '',
              anchor.get('file') or '', anchor.get('side') or 'new',
              anchor.get('line'), anchor.get('line_text'), now, now])
         tid = cur.lastrowid
@@ -302,35 +530,40 @@ class Store:
 
     def add_threads(self, topic, items, author):
         """items: [(anchor, body)], anchors already checked.  All or none."""
+        uid = self.current_user_id()
         items = [(a, check_body(b, 'comment body')) for a, b in items]
         now = time.time()
         with self._write() as c:
-            return [self._insert_thread(c, topic, a, b, author, now)
+            return [self._insert_thread(c, uid, topic, a, b, author, now)
                     for a, b in items]
 
     def add_comment(self, thread_id, body, author):
+        uid = self.current_user_id()
         body = check_body(body)
         now = time.time()
         with self._write() as c:
-            if not c.execute('SELECT 1 FROM threads WHERE id = ?',
-                             [thread_id]).fetchone():
+            if not c.execute(
+                    'SELECT 1 FROM threads WHERE user_id = ? AND id = ?',
+                    [uid, thread_id]).fetchone():
                 raise StoreError('no such thread: %r' % (thread_id,))
             c.execute(
                 'INSERT INTO comments(thread_id, author, author_kind, model, '
                 'body, created_at) VALUES(?,?,?,?,?,?)',
                 [thread_id, author['name'], author['kind'], author['model'],
                  body, now])
-            c.execute('UPDATE threads SET updated_at = ? WHERE id = ?',
-                      [now, thread_id])
+            c.execute('UPDATE threads SET updated_at = ? '
+                      'WHERE user_id = ? AND id = ?',
+                      [now, uid, thread_id])
         return self.thread(thread_id)
 
     def set_resolved(self, thread_id, resolved, author):
+        uid = self.current_user_id()
         with self._write() as c:
             cur = c.execute(
                 'UPDATE threads SET resolved = ?, resolved_by = ?, '
-                'updated_at = ? WHERE id = ?',
+                'updated_at = ? WHERE user_id = ? AND id = ?',
                 [1 if resolved else 0, author['name'] if resolved else None,
-                 time.time(), thread_id])
+                 time.time(), uid, thread_id])
             if cur.rowcount == 0:
                 raise StoreError('no such thread: %r' % (thread_id,))
         return self.thread(thread_id)
@@ -340,18 +573,24 @@ class Store:
     def mark_sent(self, comment_ids, n=None, msgid=None, when=None):
         """Record that these comments went out; ones already sent keep the
         mail they were first seen in."""
+        uid = self.current_user_id()
         with self._write() as c:
             for cid in comment_ids:
                 c.execute(
                     'UPDATE comments SET sent_at = ?, sent_n = ?, '
-                    'sent_mail = ? WHERE id = ? AND sent_at IS NULL',
-                    [when or time.time(), n, msgid, cid])
+                    'sent_mail = ? WHERE id = ? AND sent_at IS NULL '
+                    'AND thread_id IN (SELECT id FROM threads WHERE user_id = ?)',
+                    [when or time.time(), n, msgid, cid, uid])
 
     def unmark_sent(self, comment_ids):
+        uid = self.current_user_id()
         with self._write() as c:
             for cid in comment_ids:
-                c.execute('UPDATE comments SET sent_at = NULL, sent_n = NULL, '
-                          'sent_mail = NULL WHERE id = ?', [cid])
+                c.execute(
+                    'UPDATE comments SET sent_at = NULL, sent_n = NULL, '
+                    'sent_mail = NULL WHERE id = ? '
+                    'AND thread_id IN (SELECT id FROM threads WHERE user_id = ?)',
+                    [cid, uid])
 
     @staticmethod
     def _draft_rows(c, where, args):
@@ -364,14 +603,18 @@ class Store:
         return out
 
     def drafts(self, topic, states=('open',)):
+        uid = self.current_user_id()
         marks = ','.join('?' * len(states))
         with self._read() as c:
-            return self._draft_rows(c, 'topic = ? AND status IN (%s)' % marks,
-                                    [topic] + list(states))
+            return self._draft_rows(
+                c, 'user_id = ? AND topic = ? AND status IN (%s)' % marks,
+                [uid, topic] + list(states))
 
     def draft(self, draft_id):
+        uid = self.current_user_id()
         with self._read() as c:
-            rows = self._draft_rows(c, 'id = ?', [draft_id])
+            rows = self._draft_rows(c, 'user_id = ? AND id = ?',
+                                    [uid, draft_id])
         if not rows:
             raise StoreError('no such draft: %r' % (draft_id,))
         return rows[0]
@@ -380,14 +623,17 @@ class Store:
                   body, comment_ids):
         """Keep a draft and what it contains.  One open draft per topic: an
         older open one becomes 'replaced'."""
+        uid = self.current_user_id()
         now = time.time()
         with self._write() as c:
             c.execute("UPDATE drafts SET status = 'replaced', closed_at = ? "
-                      "WHERE topic = ? AND status = 'open'", [now, topic])
+                      "WHERE user_id = ? AND topic = ? AND status = 'open'",
+                      [now, uid, topic])
             cur = c.execute(
-                'INSERT INTO drafts(topic, set_id, author, subject, reply_to, '
-                'reply_n, body, created_at) VALUES(?,?,?,?,?,?,?,?)',
-                [topic, set_id, author, subject, reply_to, reply_n, body,
+                'INSERT INTO drafts(user_id, topic, set_id, author, subject, '
+                'reply_to, reply_n, body, created_at) '
+                'VALUES(?,?,?,?,?,?,?,?,?)',
+                [uid, topic, set_id, author, subject, reply_to, reply_n, body,
                  now])
             did = cur.lastrowid
             c.executemany('INSERT INTO draft_comments(draft_id, comment_id) '
@@ -395,15 +641,17 @@ class Store:
         return self.draft(did)
 
     def close_draft(self, draft_id, status):
+        uid = self.current_user_id()
         if status not in ('sent', 'discarded'):
             raise StoreError('a draft is closed as sent or discarded')
         with self._write() as c:
             cur = c.execute(
-                "UPDATE drafts SET status = ?, closed_at = ? WHERE id = ? "
+                "UPDATE drafts SET status = ?, closed_at = ? "
+                "WHERE user_id = ? AND id = ? "
                 "AND status IN ('open', 'replaced')",
-                [status, time.time(), draft_id])
+                [status, time.time(), uid, draft_id])
             if cur.rowcount == 0 and not c.execute(
-                    'SELECT 1 FROM drafts WHERE id = ?',
-                    [draft_id]).fetchone():
+                    'SELECT 1 FROM drafts WHERE user_id = ? AND id = ?',
+                    [uid, draft_id]).fetchone():
                 raise StoreError('no such draft: %r' % (draft_id,))
         return self.draft(draft_id)

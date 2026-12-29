@@ -303,3 +303,27 @@ table.syms .sym:hover { color: var(--accent); text-decoration: underline; }
 .acct-box ol { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--dim); }
 .acct-box ol li { margin: 4px 0; }
 .acct-box code { font: 11px var(--mono); background: var(--bg); padding: 1px 4px; border-radius: 4px; border: 1px solid var(--line); }
+.acct-header { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.provider-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.provider-tab { flex: 1; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font-weight: 500; cursor: pointer; text-align: center; }
+.provider-tab.active { border-color: var(--accent); background: rgba(9, 105, 218, 0.08); color: var(--accent); font-weight: 600; }
+.submode-tabs { display: flex; gap: 6px; margin: 6px 0 10px; }
+.submode-tab { font-size: 12px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--dim); cursor: pointer; }
+.submode-tab.active { border-color: var(--accent); color: var(--accent); background: rgba(9, 105, 218, 0.08); font-weight: 600; }
+.provider-badge { font-size: 11px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--dim); }
+.email-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.email-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); font: 12px var(--mono); }
+.email-chip button { border: none; background: transparent; color: var(--dim); cursor: pointer; padding: 0 2px; font-size: 14px; line-height: 1; }
+.email-chip button:hover { color: var(--bad, #cf222e); }
+#auth-screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 20px; z-index: 100; }
+#auth-screen[hidden] { display: none; }
+.auth-card { width: 100%; max-width: 380px; background: var(--card, #fff); border: 1px solid var(--line); border-radius: 10px; padding: 24px; box-shadow: 0 8px 30px rgba(0,0,0,0.06); }
+.auth-card h2 { margin: 0 0 4px; font-size: 20px; }
+.auth-card .auth-sub { color: var(--dim); font-size: 13px; margin: 0 0 16px; }
+.auth-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+.auth-tabs button { flex: 1; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); cursor: pointer; }
+.auth-tabs button.active { border-color: var(--accent); color: var(--accent); font-weight: 600; background: rgba(9, 105, 218, 0.08); }
+.auth-card label { display: block; font-size: 12px; color: var(--dim); margin: 10px 0 4px; }
+.auth-card input { width: 100%; box-sizing: border-box; }
+.auth-card .auth-submit { width: 100%; margin-top: 16px; padding: 8px; }
+.auth-err { color: var(--bad, #cf222e); font-size: 12px; margin-top: 10px; min-height: 16px; }
