@@ -1231,13 +1231,11 @@ class App:
         st = self.mail.finish_auth(provider, code=code, state=state,
                                    error=error,
                                    error_description=error_description)
-        self._add_my_email(st.get('email'))
         return {'mail': st, 'me': self.me()}
 
     def mail_connect_smtp(self, email_addr, app_password, name=''):
         st = self.mail.connect_gmail_smtp(email_addr, app_password,
                                           display_name=name)
-        self._add_my_email(st.get('email'))
         return {'mail': st, 'me': self.me()}
 
     def mail_logout(self):

@@ -534,20 +534,17 @@ function renderMe() {
   const u = currentUser();
   const btn = $('#me');
   btn.replaceChildren();
-  const prefix = u ? u.username + ' · ' : '';
-  if (m.signed_in && m.email) {
-    put(btn, h('span', { class: 'acct-dot', title: 'Connected: ' + (m.provider_label || m.provider) }), prefix + m.email);
-    btn.title = 'Signed in' + (u ? ' as ' + u.username : '') + ' · Sending via ' + (m.provider_label || m.provider) + ' (' + m.email + ')';
-  } else if (myEmails().length) {
-    const list = myEmails();
-    put(btn, prefix + list[0] + (list.length > 1 ? ' +' + (list.length - 1) : '') + ' · Connect mail');
-    btn.title = 'Manage your account, recognized emails, and sending mail provider';
-  } else if (u) {
-    put(btn, u.username + ' · Connect email');
-    btn.title = 'Configure your sending email (Gmail / Outlook) and mailing list addresses';
+  if (u) {
+    put(btn,
+      m.signed_in ? h('span', { class: 'acct-dot', title: 'Sending mailbox: ' + m.email + ' (' + (m.provider_label || m.provider) + ')' }) : null,
+      u.username);
+    btn.title = 'Account settings (' + u.username + ')' + (m.signed_in ? ' · Sending via ' + m.email : '');
+  } else if (m.signed_in && m.email) {
+    put(btn, h('span', { class: 'acct-dot', title: 'Sending mailbox: ' + (m.provider_label || m.provider) }), m.email);
+    btn.title = 'Account & email settings';
   } else {
-    put(btn, 'Connect email');
-    btn.title = 'Configure Gmail or Outlook to send replies and recognize your emails';
+    put(btn, 'Account & email');
+    btn.title = 'Manage registered filter emails and sending mailbox';
   }
 }
 
@@ -573,11 +570,13 @@ function meDialog(after, opts = {}) {
   const gOauthCfg = cfgs.gmail_oauth || { configured: false, client_id: '', has_secret: false };
   const olCfg = cfgs.outlook || { configured: false, client_id: '' };
 
+  let section = opts.section || 'identity';
   let switching = !!opts.switching;
   let activeProvider = opts.provider || (m.provider === 'outlook' ? 'outlook' : 'gmail');
   let gmailMode = opts.gmailMode || (m.provider === 'gmail_smtp' ? 'smtp' : 'oauth');
 
   const reopen = (nextOpts = {}) => meDialog(after, {
+    section: nextOpts.section || section,
     switching: nextOpts.switching != null ? nextOpts.switching : switching,
     provider: nextOpts.provider || activeProvider,
     gmailMode: nextOpts.gmailMode || gmailMode,
@@ -592,7 +591,7 @@ function meDialog(after, opts = {}) {
       h('span', { class: 'avatar' }, (u.username[0] || 'U').toUpperCase()),
       h('div', null,
         h('b', null, u.username),
-        h('div', { class: 'dim', style: 'font-size:12px' }, 'Signed-in PGThreads account')),
+        h('div', { class: 'dim', style: 'font-size:12px' }, 'PGThreads user account')),
       h('span', { class: 'grow' }),
       h('button', { onclick: () => run(async () => {
         await api('/api/auth/logout', {});
@@ -600,28 +599,85 @@ function meDialog(after, opts = {}) {
       }) }, 'Sign out'))
     : null;
 
-  // ---- Provider configuration panels
-  let providerForm = null;
+  const myList = myEmails();
+  const sectionTabs = h('div', { class: 'provider-tabs', style: 'margin-bottom:12px' },
+    h('button', {
+      class: 'provider-tab' + (section === 'identity' ? ' active' : ''),
+      onclick: () => reopen({ section: 'identity' }),
+    }, 'My Emails (Filter' + (myList.length ? ' · ' + myList.length : '') + ')'),
+    h('button', {
+      class: 'provider-tab' + (section === 'sending' ? ' active' : ''),
+      onclick: () => reopen({ section: 'sending' }),
+    }, 'Sending Mailbox' + (m.signed_in ? ' · Connected' : '')));
+
+  // ---- Section 1: Registered filter emails (multiple, recognition only)
+  const addInp = h('input', {
+    type: 'text', value: '',
+    placeholder: 'Add email address (e.g. you@gmail.com, old@outlook.com)',
+    style: 'flex:1', autocomplete: 'email',
+  });
+  const saveEmails = async (list) => {
+    S.cfg.me = await api('/api/me', { email: list.join(', ') });
+    renderMe();
+    await loadTopics();
+    if (useRemoteFeed()) loadFeed(true);
+    else renderSidebar();
+    if (!S.topic) renderHome();
+    if (S.topic && S.detail) await afterWrite();
+    if (after) await after();
+    reopen({ section: 'identity' });
+  };
+  const doAddEmail = () => run(async () => {
+    const raw = addInp.value.trim();
+    if (!raw) return;
+    const extras = raw.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+    const merged = Array.from(new Set(myList.concat(extras)));
+    await saveEmails(merged);
+  });
+  addInp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doAddEmail(); } });
+
+  const chips = myList.length
+    ? h('div', { class: 'email-chips' }, ...myList.map(addr =>
+      h('span', { class: 'email-chip' },
+        addr,
+        h('button', {
+          title: 'Remove ' + addr,
+          onclick: () => run(() => saveEmails(myList.filter(x => x !== addr))),
+        }, '×'))))
+    : h('div', { class: 'dim', style: 'font-size:12px;margin:8px 0' }, 'No filter email addresses registered yet.');
+
+  const identityPanel = h('div', { class: 'acct-box' },
+    h('div', { style: 'font-weight:600' }, 'Registered emails (for filtering & recognition)'),
+    h('div', { class: 'dim', style: 'font-size:12px;margin:4px 0 8px' },
+      'Register all email addresses you have posted to PostgreSQL mailing lists from (up to 5). Used only for "you", "I wrote in it", Reply-All self-exclusion, and marking sent comments. Separate from your Sending Mailbox.'),
+    chips,
+    h('div', { class: 'row name-row', style: 'margin-top:6px' },
+      addInp,
+      h('button', { class: 'primary', onclick: doAddEmail }, 'Add')),
+    me().name ? h('div', { class: 'row dim', style: 'margin-top:8px' }, 'Recognized name on the lists: ', h('b', null, me().name), '.') : null);
+
+  // ---- Section 2: Sending Mailbox (1 active, Gmail / Outlook)
+  let sendingPanel = null;
   if (!m.signed_in || switching) {
     const tabs = h('div', { class: 'provider-tabs' },
       h('button', {
         class: 'provider-tab' + (activeProvider === 'gmail' ? ' active' : ''),
-        onclick: () => reopen({ provider: 'gmail', switching: true }),
+        onclick: () => reopen({ section: 'sending', provider: 'gmail', switching: true }),
       }, 'Gmail'),
       h('button', {
         class: 'provider-tab' + (activeProvider === 'outlook' ? ' active' : ''),
-        onclick: () => reopen({ provider: 'outlook', switching: true }),
+        onclick: () => reopen({ section: 'sending', provider: 'outlook', switching: true }),
       }, 'Outlook'));
 
     if (activeProvider === 'gmail') {
       const subTabs = h('div', { class: 'submode-tabs' },
         h('button', {
           class: 'submode-tab' + (gmailMode === 'oauth' ? ' active' : ''),
-          onclick: () => reopen({ provider: 'gmail', gmailMode: 'oauth', switching: true }),
+          onclick: () => reopen({ section: 'sending', provider: 'gmail', gmailMode: 'oauth', switching: true }),
         }, 'OAuth 2.0 (Gmail API · HTTPS)'),
         h('button', {
           class: 'submode-tab' + (gmailMode === 'smtp' ? ' active' : ''),
-          onclick: () => reopen({ provider: 'gmail', gmailMode: 'smtp', switching: true }),
+          onclick: () => reopen({ section: 'sending', provider: 'gmail', gmailMode: 'smtp', switching: true }),
         }, 'App Password (SMTP)'));
 
       if (gmailMode === 'oauth') {
@@ -645,21 +701,23 @@ function meDialog(after, opts = {}) {
             client_id: cid,
             client_secret: sec || undefined,
           });
-          if (!doLogin) { toast('Gmail OAuth credentials saved.'); reopen({ provider: 'gmail', gmailMode: 'oauth', switching: true }); return; }
+          if (!doLogin) { toast('Gmail OAuth credentials saved.'); reopen({ section: 'sending', provider: 'gmail', gmailMode: 'oauth', switching: true }); return; }
           const w = window.open('/api/mail/login?provider=gmail_oauth', 'pgthreads_mail_oauth', 'width=540,height=680');
           if (!w) location.href = '/api/mail/login?provider=gmail_oauth';
         };
-        providerForm = h('div', { class: 'acct-box' },
-          h('div', { style: 'font-weight:600;margin-bottom:6px' }, 'Sending email account (1 active)'),
+        sendingPanel = h('div', { class: 'acct-box' },
+          h('div', { style: 'font-weight:600;margin-bottom:4px' }, 'Sending mailbox (1 active per account)'),
+          h('div', { class: 'dim', style: 'font-size:12px;margin-bottom:8px' },
+            'Used solely to send replies to PostgreSQL mailing lists. Independent of your registered filter emails.'),
           tabs, subTabs,
           h('label', { class: 'row field' }, 'Google OAuth Client ID', gCid),
           h('label', { class: 'row field' }, 'Google OAuth Client Secret', gSec),
           h('div', { class: 'row name-row', style: 'margin:8px 0' },
             h('button', { onclick: () => run(() => saveAndSignIn(false)) }, 'Save credentials'),
             h('button', { class: 'primary', onclick: () => run(() => saveAndSignIn(true)) }, 'Sign in with Gmail'),
-            m.signed_in ? h('button', { onclick: () => reopen({ switching: false }) }, 'Cancel') : null),
+            m.signed_in ? h('button', { onclick: () => reopen({ section: 'sending', switching: false }) }, 'Cancel') : null),
           h('details', null,
-            h('summary', null, 'How to set up Gmail OAuth 2.0 (works over HTTPS even if SMTP ports are blocked)'),
+            h('summary', null, 'How to set up Gmail OAuth 2.0 (HTTPS)'),
             h('ol', null,
               h('li', null, 'Open ', h('a', { href: 'https://console.cloud.google.com/apis/library/gmail.googleapis.com', target: '_blank', rel: 'noopener noreferrer' }, 'Google Cloud Console'), ' and enable the ', h('b', null, 'Gmail API'), '.'),
               h('li', null, 'Configure ', h('b', null, 'OAuth consent screen'), ' (External) and add your Gmail address under ', h('b', null, 'Test users'), '.'),
@@ -679,8 +737,10 @@ function meDialog(after, opts = {}) {
           placeholder: 'xxxx xxxx xxxx xxxx (16-character App Password)',
           style: 'width:100%', autocomplete: 'off',
         });
-        providerForm = h('div', { class: 'acct-box' },
-          h('div', { style: 'font-weight:600;margin-bottom:6px' }, 'Sending email account (1 active)'),
+        sendingPanel = h('div', { class: 'acct-box' },
+          h('div', { style: 'font-weight:600;margin-bottom:4px' }, 'Sending mailbox (1 active per account)'),
+          h('div', { class: 'dim', style: 'font-size:12px;margin-bottom:8px' },
+            'Used solely to send replies to PostgreSQL mailing lists. Independent of your registered filter emails.'),
           tabs, subTabs,
           h('label', { class: 'row field' }, 'Gmail address', sEmail),
           h('label', { class: 'row field' }, 'Display name (optional)', sName),
@@ -695,19 +755,18 @@ function meDialog(after, opts = {}) {
                   name: sName.value.trim(),
                 });
                 S.cfg.mail = out.mail;
-                S.cfg.me = out.me;
                 await refreshAccountState();
                 toast('Connected Gmail via SMTP (' + out.mail.email + ').');
-                reopen({ switching: false });
+                reopen({ section: 'sending', switching: false });
               }),
             }, 'Verify & connect Gmail (SMTP)'),
-            m.signed_in ? h('button', { onclick: () => reopen({ switching: false }) }, 'Cancel') : null),
+            m.signed_in ? h('button', { onclick: () => reopen({ section: 'sending', switching: false }) }, 'Cancel') : null),
           h('details', null,
-            h('summary', null, 'How to create a Google App Password (requires outbound SMTP 465/587)'),
+            h('summary', null, 'How to create a Google App Password'),
             h('ol', null,
               h('li', null, 'Enable ', h('b', null, '2-Step Verification'), ' on your Google Account.'),
               h('li', null, 'Open ', h('a', { href: 'https://myaccount.google.com/apppasswords', target: '_blank', rel: 'noopener noreferrer' }, 'Google App Passwords'), ' and generate a password for ', h('b', null, 'pgthreads'), '.'),
-              h('li', null, 'Paste the 16-character password above. Note: if your server blocks outbound ports 465/587, use ', h('b', null, 'OAuth 2.0 (HTTPS)'), ' instead.'))));
+              h('li', null, 'Paste the 16-character password above and click Verify & connect.'))));
       }
     } else {
       const cidInput = h('input', {
@@ -728,8 +787,10 @@ function meDialog(after, opts = {}) {
         }),
       }, 'Sign in with Outlook');
 
-      providerForm = h('div', { class: 'acct-box' },
-        h('div', { style: 'font-weight:600;margin-bottom:6px' }, 'Sending email account (1 active)'),
+      sendingPanel = h('div', { class: 'acct-box' },
+        h('div', { style: 'font-weight:600;margin-bottom:4px' }, 'Sending mailbox (1 active per account)'),
+        h('div', { class: 'dim', style: 'font-size:12px;margin-bottom:8px' },
+          'Used solely to send replies to PostgreSQL mailing lists. Independent of your registered filter emails.'),
         tabs,
         h('div', { class: 'row name-row', style: 'margin:6px 0' },
           cidInput,
@@ -738,7 +799,7 @@ function meDialog(after, opts = {}) {
             toast('Outlook Client ID saved.');
           }) }, 'Save ID'),
           signInBtn,
-          m.signed_in ? h('button', { onclick: () => reopen({ switching: false }) }, 'Cancel') : null),
+          m.signed_in ? h('button', { onclick: () => reopen({ section: 'sending', switching: false }) }, 'Cancel') : null),
         h('details', null,
           h('summary', null, 'How to get a free personal Microsoft App Client ID (2 min, one-time setup)'),
           h('ol', null,
@@ -748,76 +809,36 @@ function meDialog(after, opts = {}) {
             h('li', null, 'Copy the ', h('b', null, 'Application (client) ID'), ' above and click ', h('b', null, 'Sign in with Outlook'), ' (no Client Secret needed).'))));
     }
   } else {
-    providerForm = h('div', { class: 'acct-box' },
+    const alreadyInFilter = myList.includes((m.email || '').toLowerCase());
+    sendingPanel = h('div', { class: 'acct-box' },
       h('div', { class: 'name-row' },
         h('span', { class: 'acct-dot' }),
         h('b', null, m.email || 'Email connected'),
         h('span', { class: 'provider-badge' }, m.provider_label || m.provider),
         m.name ? h('span', { class: 'dim' }, '(' + m.name + ')') : null,
         h('span', { class: 'grow' }),
-        h('button', { onclick: () => reopen({ switching: true }) }, 'Switch'),
+        h('button', { onclick: () => reopen({ section: 'sending', switching: true }) }, 'Switch'),
         h('button', { onclick: () => run(async () => {
           S.cfg.mail = await api('/api/mail/logout', {});
           renderMe();
           updateComposerOutlookUI();
-          reopen({ switching: false });
+          reopen({ section: 'sending', switching: false });
         }) }, 'Disconnect')),
       h('div', { class: 'dim', style: 'font-size:12px;margin-top:6px' },
-        'Replies sent from the bottom of a Thread go out as plain-text RFC 5322 email with proper In-Reply-To and References headers.'));
+        'Replies sent from the bottom of a Thread go out as plain-text RFC 5322 email with proper In-Reply-To and References headers.'),
+      !alreadyInFilter && m.email ? h('div', { class: 'row', style: 'margin-top:8px' },
+        h('button', {
+          onclick: () => run(async () => {
+            await saveEmails(Array.from(new Set(myList.concat([m.email.toLowerCase()]))));
+            toast('Added ' + m.email + ' to your filter emails.');
+          }),
+        }, '+ Also add ' + m.email + ' to My Emails (Filter)')) : null);
   }
 
-  // ---- Multi-email recognition list (chips + add input)
-  const myList = myEmails();
-
-  const addInp = h('input', {
-    type: 'text', value: '',
-    placeholder: 'Add email address (e.g. old@outlook.com, new@gmail.com)',
-    style: 'flex:1', autocomplete: 'email',
-  });
-  const saveEmails = async (list) => {
-    S.cfg.me = await api('/api/me', { email: list.join(', ') });
-    renderMe();
-    await loadTopics();
-    if (useRemoteFeed()) loadFeed(true);
-    else renderSidebar();
-    if (!S.topic) renderHome();
-    if (S.topic && S.detail) await afterWrite();
-    if (after) await after();
-    reopen();
-  };
-  const doAddEmail = () => run(async () => {
-    const raw = addInp.value.trim();
-    if (!raw) return;
-    const extras = raw.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
-    const merged = Array.from(new Set(myList.concat(extras)));
-    await saveEmails(merged);
-  });
-  addInp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doAddEmail(); } });
-
-  const chips = myList.length
-    ? h('div', { class: 'email-chips' }, ...myList.map(addr =>
-      h('span', { class: 'email-chip' },
-        addr,
-        h('button', {
-          title: 'Remove ' + addr,
-          onclick: () => run(() => saveEmails(myList.filter(x => x !== addr))),
-        }, '×'))))
-    : h('div', { class: 'dim', style: 'font-size:12px;margin:6px 0' }, 'No email addresses added yet.');
-
-  const myEmailsSection = h('div', { class: 'row field' },
-    h('div', { style: 'font-weight:600' }, 'My mailing list addresses (for filtering & recognition)'),
-    h('div', { class: 'dim', style: 'font-size:12px;margin-top:2px' },
-      'All addresses listed here are recognized as yours in "you", "I wrote in it", Reply-All, and sent-comment matching. Connecting a sending account adds it here automatically.'),
-    chips,
-    h('div', { class: 'row name-row', style: 'margin-top:4px' },
-      addInp,
-      h('button', { onclick: doAddEmail }, 'Add')),
-    me().name ? h('div', { class: 'row dim', style: 'margin-top:4px' }, 'On the list you are ', h('b', null, me().name), '.') : null);
-
-  showDialog('Account & email', [
+  showDialog('Account settings', [
     accountHeader,
-    providerForm,
-    myEmailsSection,
+    sectionTabs,
+    section === 'identity' ? identityPanel : sendingPanel,
   ], [['Done', () => {}, true]]);
 }
 
@@ -1476,7 +1497,7 @@ function renderReplyComposer(d) {
         h('span', { class: 'mono' }, m.email),
         m.provider_label ? h('span', { class: 'provider-badge' }, m.provider_label) : null);
     } else {
-      put(outlookSlot, h('button', { class: 'link', onclick: () => meDialog() }, 'Connect Gmail or Outlook to send'));
+      put(outlookSlot, h('button', { class: 'link', onclick: () => meDialog(null, { section: 'sending' }) }, 'Configure sending mailbox'));
     }
   };
   refreshOutlook();
@@ -1520,8 +1541,8 @@ function renderReplyComposer(d) {
     class: 'primary',
     onclick: () => run(async () => {
       if (!mail().signed_in) {
-        toast('Connect a Gmail or Outlook sending account first.', true);
-        meDialog();
+        toast('Configure a sending mailbox (Gmail or Outlook) in Account settings first.', true);
+        meDialog(null, { section: 'sending' });
         return;
       }
       if (!ta.value.trim()) { ta.focus(); throw new Error('Write a reply before sending.'); }
@@ -2503,9 +2524,7 @@ function showAuthScreen(authInfo, onSuccess) {
         h('h2', null, 'pgthreads'),
         h('p', { class: 'auth-sub' },
           mode === 'register'
-            ? (authInfo.has_users
-              ? 'Create a personal account to keep your emails, comments, and read state separate.'
-              : 'Create the first account. Any existing local comments and settings will be migrated to it.')
+            ? 'Create a personal account to keep your registered emails, sending mailbox, comments, and read state separate.'
             : 'Sign in to access your mailing list threads, comments, and email settings.'),
         h('div', { class: 'auth-tabs' },
           h('button', { class: mode === 'login' ? 'active' : '', type: 'button', onclick: () => { mode = 'login'; render(); } }, 'Sign in'),

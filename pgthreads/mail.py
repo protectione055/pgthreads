@@ -99,8 +99,8 @@ class MailManager:
                 return data
         except (FileNotFoundError, OSError, ValueError):
             pass
-        # Seamless fallback for pre-multiuser outlook_token.json (uid 0 or 1)
-        if uid in (0, 1):
+        # Only local --no-auth mode (uid 0) reads legacy outlook_token.json
+        if uid == 0:
             leg = self._legacy_outlook_path()
             try:
                 with open(leg, 'r', encoding='utf-8') as f:
@@ -139,7 +139,7 @@ class MailManager:
         if uid is None:
             uid = self._uid()
         for p in (self._token_path(uid),
-                  self._legacy_outlook_path() if uid in (0, 1) else None):
+                  self._legacy_outlook_path() if uid == 0 else None):
             if p:
                 try:
                     os.unlink(p)

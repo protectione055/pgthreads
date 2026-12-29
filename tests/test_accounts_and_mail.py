@@ -126,7 +126,7 @@ class AccountsAndMailTest(MailBase):
             self.assertFalse(me_auth['authenticated'])
             self.assertFalse(me_auth['has_users'])
 
-            # First user registers and inherits legacy data
+            # First user registers and starts completely clean (does not inherit legacy data)
             st, reg1, sc1, _ = self._req(port, 'POST', '/api/auth/register', {
                 'username': 'alice', 'password': 'password123'})
             self.assertEqual(st, 201)
@@ -136,8 +136,12 @@ class AccountsAndMailTest(MailBase):
             st, cfg1, _, _ = self._req(port, 'GET', '/api/config', cookie=cookie1)
             self.assertEqual(st, 200)
             self.assertEqual(cfg1['user']['username'], 'alice')
-            self.assertEqual(cfg1['me']['email'], 'legacy@outlook.com')
+            self.assertEqual(cfg1['me']['email'], '')
 
+            st, _, _, _ = self._req(port, 'POST', '/api/threads', {
+                'topic': 'bug-19780', 'body': 'Alice private comment'},
+                cookie=cookie1)
+            self.assertEqual(st, 200)
             st, top1, _, _ = self._req(port, 'GET', '/api/activity?topic=bug-19780',
                                        cookie=cookie1)
             self.assertEqual(st, 200)
@@ -213,10 +217,8 @@ class AccountsAndMailTest(MailBase):
             self.assertTrue(fin['mail']['signed_in'])
             self.assertEqual(fin['mail']['provider'], 'gmail_oauth')
             self.assertEqual(fin['mail']['email'], 'alice@gmail.com')
-            # Appended Gmail without removing old Outlook email!
-            self.assertEqual(
-                fin['me']['email'],
-                'alice@gmail.com, old-alice@outlook.com')
+            # Connecting a sending mailbox does NOT silently overwrite/mutate registered filter emails
+            self.assertEqual(fin['me']['email'], 'old-alice@outlook.com')
             mode = stat.S_IMODE(
                 os.stat(self.app.mail._token_path(uid)).st_mode)
             self.assertEqual(mode, 0o600)
@@ -257,9 +259,7 @@ class AccountsAndMailTest(MailBase):
                 'alice.work@gmail.com', 'abcd efgh ijkl mnop', name='Alice Work')
             self.assertEqual(smtp_res['mail']['provider'], 'gmail_smtp')
             self.assertEqual(smtp_res['mail']['email'], 'alice.work@gmail.com')
-            self.assertEqual(
-                smtp_res['me']['email'],
-                'alice.work@gmail.com, alice@gmail.com, old-alice@outlook.com')
+            self.assertEqual(smtp_res['me']['email'], 'old-alice@outlook.com')
 
             sent2 = self.app.mail_send(
                 topic='bug-19780', to=hdrs['to'], cc=hdrs['cc'],

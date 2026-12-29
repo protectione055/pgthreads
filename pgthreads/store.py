@@ -298,28 +298,11 @@ class Store:
                 'SELECT 1 FROM users WHERE username = ?', [uname]).fetchone()
             if existing:
                 raise StoreError('username %r is already taken' % uname)
-            is_first = c.execute('SELECT count(*) FROM users').fetchone()[0] == 0
             cur = c.execute(
                 'INSERT INTO users(username, password_hash, created_at) '
                 'VALUES(?, ?, ?)', [uname, pw_hash, now])
             uid = cur.lastrowid
-            if is_first:
-                # Adopt any pre-multiuser local data into the first user.
-                c.execute('UPDATE threads SET user_id = ? WHERE user_id = 0',
-                          [uid])
-                c.execute('UPDATE drafts SET user_id = ? WHERE user_id = 0',
-                          [uid])
-                c.execute('UPDATE OR IGNORE user_settings SET user_id = ? '
-                          'WHERE user_id = 0', [uid])
-                c.execute('DELETE FROM user_settings WHERE user_id = 0')
-                c.execute('UPDATE OR IGNORE user_marks SET user_id = ? '
-                          'WHERE user_id = 0', [uid])
-                c.execute('DELETE FROM user_marks WHERE user_id = 0')
-                c.execute('UPDATE OR IGNORE user_seen SET user_id = ? '
-                          'WHERE user_id = 0', [uid])
-                c.execute('DELETE FROM user_seen WHERE user_id = 0')
-        return {'id': uid, 'username': uname, 'created_at': now,
-                'adopted_legacy': is_first}
+        return {'id': uid, 'username': uname, 'created_at': now}
 
     def authenticate_user(self, username, password):
         if not isinstance(username, str) or not isinstance(password, str):
