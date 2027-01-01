@@ -11,16 +11,23 @@ FROM python:3.12-slim
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 
 WORKDIR /app
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+
 COPY pgthreads /app/pgthreads
 COPY docker /app/docker
 COPY bin /app/bin
-RUN ln -s /app/bin/pgthreads /usr/local/bin/pgthreads
+RUN ln -s /app/bin/pgthreads /usr/local/bin/pgthreads \
+    && useradd --create-home --uid 1000 --shell /usr/sbin/nologin pgthreads \
+    && mkdir -p /data \
+    && chown -R pgthreads:pgthreads /data /app
 
 ENV PGTHREADS_DATA=/data \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 VOLUME /data
 EXPOSE 8765
+USER pgthreads
 
 # 0.0.0.0 inside the container; compose publishes the port on the host's
 # 127.0.0.1 only.
