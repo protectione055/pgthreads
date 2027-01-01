@@ -431,5 +431,55 @@ class HttpHardeningTest(SecurityBase):
             srv.server_close()
 
 
+class CredentialEncryptionTest(SecurityBase):
+    def test_db_permissions_and_encrypted_mail_credentials(self):
+        import stat
+        from pgthreads.patch import Error
+
+        # SQLite DB file should be 0600
+        db_mode = stat.S_IMODE(os.stat(self.app.store.path).st_mode)
+        self.assertEqual(db_mode, 0o600)
+
+        u1 = self.app.register_user('alice', 'password1234')['user']['id']
+        with mock.patch.dict(os.environ, {'PGTHREADS_SECRET_KEY': 'super-secret-master-key'}):
+            with self.app.as_user(u1):
+                self.app.mail.set_config(
+                    'gmail_oauth',
+                    client_id='1234567890-abc.apps.googleusercontent.com',
+                    client_secret='GOCSPX-topsecretvalue')
+                raw_db_val = self.app.store.setting('gmail_client_secret')
+                self.assertTrue(raw_db_val.startswith('enc:v1:'))
+                self.assertNotIn('GOCSPX-topsecretvalue', raw_db_val)
+                self.assertEqual(
+                    self.app.mail.gmail_client_secret(),
+                    'GOCSPX-topsecretvalue')
+
+                self.app.mail._save_token({
+                    'provider': 'gmail_smtp',
+                    'email': 'alice@gmail.com',
+                    'app_password': 'abcdefghijklmnop',
+                })
+                tpath = self.app.mail._token_path()
+                self.assertEqual(stat.S_IMODE(os.stat(tpath).st_mode), 0o600)
+                self.assertEqual(
+                    stat.S_IMODE(os.stat(os.path.dirname(tpath)).st_mode),
+                    0o700)
+                with open(tpath, 'r', encoding='utf-8') as f:
+                    on_disk = f.read()
+                self.assertIn('"_enc"', on_disk)
+                self.assertNotIn('abcdefghijklmnop', on_disk)
+
+                loaded = self.app.mail._load_token()
+                self.assertEqual(loaded['app_password'], 'abcdefghijklmnop')
+
+        # Wrong key fails closed
+        with mock.patch.dict(os.environ, {'PGTHREADS_SECRET_KEY': 'wrong-key'}):
+            with self.app.as_user(u1):
+                with self.assertRaises(Error):
+                    self.app.mail.gmail_client_secret()
+                with self.assertRaises(Error):
+                    self.app.mail._load_token()
+
+
 if __name__ == '__main__':
     unittest.main()

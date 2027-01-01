@@ -21,6 +21,7 @@ import time
 from email.utils import getaddresses
 from urllib.parse import urlencode
 
+from .crypto import decrypt_json, decrypt_text, encrypt_json, encrypt_text
 from .outlook import (AUTH_URL as OUTLOOK_AUTH_URL,
                       GRAPH_ME_URL as OUTLOOK_ME_URL,
                       GRAPH_SEND_URL as OUTLOOK_SEND_URL,
@@ -91,7 +92,7 @@ class MailManager:
         path = self._token_path(uid)
         try:
             with open(path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
+                data = decrypt_json(f.read())
             if isinstance(data, dict):
                 if 'provider' not in data and (data.get('access_token') or
                                                data.get('refresh_token')):
@@ -104,7 +105,7 @@ class MailManager:
             leg = self._legacy_outlook_path()
             try:
                 with open(leg, 'r', encoding='utf-8') as f:
-                    data = json.load(f)
+                    data = decrypt_json(f.read())
                 if isinstance(data, dict) and (data.get('access_token') or
                                                data.get('refresh_token')):
                     data.setdefault('provider', 'outlook')
@@ -117,12 +118,18 @@ class MailManager:
         if uid is None:
             uid = self._uid()
         path = self._token_path(uid)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        parent = os.path.dirname(path)
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+        try:
+            os.chmod(parent, 0o700)
+        except OSError:
+            pass
+        serialized = encrypt_json(data)
         tmp = path + '.tmp.%d' % os.getpid()
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         try:
             with os.fdopen(fd, 'w', encoding='utf-8') as f:
-                json.dump(data, f, ensure_ascii=False, indent=2)
+                f.write(serialized)
             os.replace(tmp, path)
             try:
                 os.chmod(path, 0o600)
@@ -157,8 +164,10 @@ class MailManager:
                 os.environ.get('PGTHREADS_GMAIL_CLIENT_ID') or '').strip()
 
     def gmail_client_secret(self):
-        return (self.store.setting('gmail_client_secret') or
-                os.environ.get('PGTHREADS_GMAIL_CLIENT_SECRET') or '').strip()
+        raw = (self.store.setting('gmail_client_secret') or '').strip()
+        if raw:
+            return decrypt_text(raw).strip()
+        return (os.environ.get('PGTHREADS_GMAIL_CLIENT_SECRET') or '').strip()
 
     def set_config(self, provider, client_id=None, client_secret=None):
         if provider == 'outlook':
@@ -186,7 +195,7 @@ class MailManager:
                 sec = client_secret.strip()
                 # Preserve existing secret if UI sent empty string while updating only ID
                 if sec:
-                    updates['gmail_client_secret'] = sec
+                    updates['gmail_client_secret'] = encrypt_text(sec)
             if updates:
                 self.store.set_settings(updates)
             return self.status()

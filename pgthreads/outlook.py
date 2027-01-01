@@ -24,6 +24,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from . import __version__
+from .crypto import decrypt_json, encrypt_json
 from .patch import Error
 
 AUTH_URL = 'https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize'
@@ -332,7 +333,7 @@ class OutlookClient:
     def _load_token(self, uid=None):
         try:
             with open(self._token_path(uid), 'r', encoding='utf-8') as f:
-                data = json.load(f)
+                data = decrypt_json(f.read())
             return data if isinstance(data, dict) else None
         except FileNotFoundError:
             return None
@@ -341,12 +342,19 @@ class OutlookClient:
 
     def _save_token(self, data, uid=None):
         path = self._token_path(uid)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        parent = os.path.dirname(path)
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+        if os.path.basename(parent) == 'mail_tokens':
+            try:
+                os.chmod(parent, 0o700)
+            except OSError:
+                pass
+        serialized = encrypt_json(data)
         tmp = path + '.tmp.%d' % os.getpid()
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         try:
             with os.fdopen(fd, 'w', encoding='utf-8') as f:
-                json.dump(data, f, ensure_ascii=False, indent=2)
+                f.write(serialized)
             os.replace(tmp, path)
             try:
                 os.chmod(path, 0o600)

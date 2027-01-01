@@ -181,6 +181,16 @@ class Store:
             c.commit()
         finally:
             c.close()
+        self._restrict_permissions()
+
+    def _restrict_permissions(self):
+        for suffix in ('', '-wal', '-shm'):
+            p = self.path + suffix
+            if os.path.exists(p):
+                try:
+                    os.chmod(p, 0o600)
+                except OSError:
+                    pass
 
     @staticmethod
     def _migrate(c):
