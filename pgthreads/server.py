@@ -686,7 +686,16 @@ class Server(ThreadingHTTPServer):
         self.invite_code = (code or '').strip()
         self._reg_lock = threading.Lock()
         self._auth_limiter = _AuthRateLimiter()
-        self.allowed_hosts = set(LOCAL_HOSTS) | {h.lower() for h in allow_hosts}
+        env_hosts = [
+            h.strip().lower()
+            for h in os.environ.get('PGTHREADS_ALLOW_HOSTS', '').split(',')
+            if h.strip()
+        ]
+        self.allowed_hosts = (
+            set(LOCAL_HOSTS)
+            | {h.lower() for h in allow_hosts}
+            | set(env_hosts)
+        )
         if host not in ('', '0.0.0.0', '::'):
             self.allowed_hosts.add(host.lower())
 

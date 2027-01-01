@@ -414,6 +414,13 @@ class HttpHardeningTest(SecurityBase):
             srv2.shutdown()
             srv2.server_close()
 
+        # PGTHREADS_ALLOW_HOSTS env var adds allowed Host header names
+        with mock.patch.dict(os.environ, {'PGTHREADS_ALLOW_HOSTS': 'pg.example.com, alt.example.com'}):
+            srv3 = Server(self.app, host='127.0.0.1', port=0, require_auth=False)
+            self.assertIn('pg.example.com', srv3.allowed_hosts)
+            self.assertIn('alt.example.com', srv3.allowed_hosts)
+            srv3.server_close()
+
     def test_internal_error_does_not_leak_exception_details(self):
         srv = Server(self.app, host='127.0.0.1', port=0, require_auth=False)
         port = srv.server_address[1]

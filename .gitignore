@@ -3,3 +3,6 @@ __pycache__/
 .pgthreads/
 .claude/
 design/screens/
+.env
+.env.*
+!.env.example
