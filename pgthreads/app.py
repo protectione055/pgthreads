@@ -109,6 +109,17 @@ class App:
     def logout_session(self, token):
         self.store.delete_session(token)
 
+    def logout_all_sessions(self, user_id):
+        self.store.delete_user_sessions(user_id)
+
+    def change_password(self, user_id, current_password, new_password):
+        user = self.store.change_user_password(
+            user_id, current_password, new_password)
+        token = self.store.create_session(
+            user['id'], expected_pw_hash=user['password_hash'])
+        return {'user': {'id': user['id'], 'username': user['username']},
+                'token': token}
+
     def session_user(self, token):
         return self.store.get_session_user(token)
 

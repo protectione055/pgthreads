@@ -2603,7 +2603,7 @@ function showAuthScreen(authInfo, onSuccess) {
   const render = () => {
     if (!canRegister) mode = 'login';
     const uInp = h('input', { type: 'text', placeholder: 'Username (e.g. alice)', autocomplete: 'username' });
-    const pInp = h('input', { type: 'password', placeholder: mode === 'register' ? 'Password (at least 6 characters)' : 'Password', autocomplete: mode === 'register' ? 'new-password' : 'current-password' });
+    const pInp = h('input', { type: 'password', placeholder: mode === 'register' ? 'Password (at least 10 characters)' : 'Password', autocomplete: mode === 'register' ? 'new-password' : 'current-password' });
     const p2Inp = mode === 'register' ? h('input', { type: 'password', placeholder: 'Confirm password', autocomplete: 'new-password' }) : null;
     const invInp = (mode === 'register' && regMode === 'invite')
       ? h('input', { type: 'password', placeholder: 'Invite code', autocomplete: 'off' })

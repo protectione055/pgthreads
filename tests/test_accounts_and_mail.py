@@ -189,7 +189,7 @@ class AccountsAndMailTest(MailBase):
             srv.server_close()
 
     def test_gmail_oauth_and_smtp_and_multi_email(self):
-        reg = self.app.register_user('alice', 'secret123')
+        reg = self.app.register_user('alice', 'secret1234')
         uid = reg['user']['id']
 
         with self.app.as_user(uid):
@@ -317,7 +317,7 @@ class AccountsAndMailTest(MailBase):
             )
 
         # End-to-end send via Gmail SMTP with attachment
-        reg = self.app.register_user('charlie', 'secret789')
+        reg = self.app.register_user('charlie', 'secret7890')
         with self.app.as_user(reg['user']['id']):
             self.app.mail_connect_smtp('charlie@gmail.com', 'abcd efgh ijkl mnop')
             hdrs = self.app.reply_headers('bug-19780')

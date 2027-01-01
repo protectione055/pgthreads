@@ -299,5 +299,80 @@ class MultiUserIsolationTest(SecurityBase):
                 mgr.destroy('pgthreads-sb-abcdef', owner_key=bad_owner)
 
 
+class AuthRateLimitAndPasswordTest(SecurityBase):
+    def test_min_password_length_and_change_password_and_logout_all(self):
+        from pgthreads.store import StoreError
+
+        with self.assertRaises(StoreError):
+            self.app.register_user('shortpw', '123456789')  # 9 chars
+
+        srv = Server(self.app, host='127.0.0.1', port=0, require_auth=True,
+                     registration_mode='open')
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            st, _, _, h1 = self._req(port, 'POST', '/api/auth/register', {
+                'username': 'alice', 'password': 'password1234'})
+            self.assertEqual(st, 201)
+            c1 = h1['set-cookie'].split(';', 1)[0]
+
+            # Second session for alice
+            st, _, _, h2 = self._req(port, 'POST', '/api/auth/login', {
+                'username': 'alice', 'password': 'password1234'})
+            self.assertEqual(st, 200)
+            c2 = h2['set-cookie'].split(';', 1)[0]
+
+            # Change password revokes old sessions and returns a fresh cookie
+            st, _, _, h3 = self._req(port, 'POST', '/api/auth/password', {
+                'current_password': 'password1234',
+                'new_password': 'newpassword5678',
+            }, cookie=c1)
+            self.assertEqual(st, 200)
+            c3 = h3['set-cookie'].split(';', 1)[0]
+
+            # Old cookies are invalid, new cookie works
+            self.assertEqual(
+                self._req(port, 'GET', '/api/config', cookie=c1)[0], 401)
+            self.assertEqual(
+                self._req(port, 'GET', '/api/config', cookie=c2)[0], 401)
+            self.assertEqual(
+                self._req(port, 'GET', '/api/config', cookie=c3)[0], 200)
+
+            # logout_all revokes current session too
+            st, _, _, _ = self._req(port, 'POST', '/api/auth/logout_all',
+                                    {}, cookie=c3)
+            self.assertEqual(st, 200)
+            self.assertEqual(
+                self._req(port, 'GET', '/api/config', cookie=c3)[0], 401)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_login_rate_limiting_and_lockout(self):
+        self.app.register_user('alice', 'password1234')
+        srv = Server(self.app, host='127.0.0.1', port=0, require_auth=True,
+                     registration_mode='closed')
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            # 5 failed attempts -> 401
+            for _ in range(5):
+                st, _, _, _ = self._req(port, 'POST', '/api/auth/login', {
+                    'username': 'alice', 'password': 'wrongpassword'})
+                self.assertEqual(st, 401)
+
+            # 6th attempt for same username -> 429 with Retry-After
+            st, body, _, hdrs = self._req(port, 'POST', '/api/auth/login', {
+                'username': 'alice', 'password': 'password1234'})
+            self.assertEqual(st, 429)
+            self.assertIn('retry-after', hdrs)
+            self.assertIn('too many', body['error'])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
 if __name__ == '__main__':
     unittest.main()

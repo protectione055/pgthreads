@@ -7,6 +7,7 @@ import mimetypes
 import os
 import secrets
 import threading
+import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -25,9 +26,85 @@ _PUBLIC_POST = {'/api/auth/register', '/api/auth/login', '/api/auth/logout'}
 
 
 class HttpError(Exception):
-    def __init__(self, status, message):
+    def __init__(self, status, message, extra_headers=None):
         Exception.__init__(self, message)
         self.status = status
+        self.extra_headers = extra_headers
+
+
+class _AuthRateLimiter:
+    """In-memory sliding-window rate limiter for login, registration, and
+    password changes.  Reserves per-user attempt slots atomically to prevent
+    concurrent burst bypasses and bounds memory usage."""
+
+    MAX_KEYS = 4096
+    MAX_USER_LEN = 64
+
+    def __init__(self, ip_limit=10, ip_window=60.0,
+                 user_fail_limit=5, user_window=300.0,
+                 clock=time.monotonic):
+        self.ip_limit = ip_limit
+        self.ip_window = ip_window
+        self.user_fail_limit = user_fail_limit
+        self.user_window = user_window
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._ip_hits = {}
+        self._user_fails = {}
+
+    @classmethod
+    def _norm_user(cls, username):
+        if not isinstance(username, str):
+            return ''
+        key = username.strip().lower()
+        if not key or len(key) > cls.MAX_USER_LEN:
+            return ''
+        return key
+
+    def _prune(self, bucket, window, now):
+        cutoff = now - window
+        for k in [k for k, ts in bucket.items() if not ts or ts[-1] <= cutoff]:
+            del bucket[k]
+        while len(bucket) >= self.MAX_KEYS:
+            oldest = min(bucket, key=lambda k: bucket[k][-1])
+            del bucket[oldest]
+
+    def acquire(self, ip, username=None):
+        """Atomically check IP and username limits and reserve a slot.
+        Returns retry_after seconds (0 if allowed)."""
+        now = self._clock()
+        ip_cutoff = now - self.ip_window
+        user_key = self._norm_user(username)
+        u_cutoff = now - self.user_window
+        with self._lock:
+            if len(self._ip_hits) >= self.MAX_KEYS:
+                self._prune(self._ip_hits, self.ip_window, now)
+            hits = [t for t in self._ip_hits.get(ip, ()) if t > ip_cutoff]
+            if len(hits) >= self.ip_limit:
+                self._ip_hits[ip] = hits
+                return max(1, int(self.ip_window - (now - hits[0])) + 1)
+
+            if user_key:
+                if len(self._user_fails) >= self.MAX_KEYS:
+                    self._prune(self._user_fails, self.user_window, now)
+                fails = [t for t in self._user_fails.get(user_key, ())
+                         if t > u_cutoff]
+                if len(fails) >= self.user_fail_limit:
+                    self._user_fails[user_key] = fails
+                    return max(1, int(self.user_window - (now - fails[0])) + 1)
+                fails.append(now)
+                self._user_fails[user_key] = fails
+
+            hits.append(now)
+            self._ip_hits[ip] = hits
+            return 0
+
+    def clear_user(self, username):
+        key = self._norm_user(username)
+        if not key:
+            return
+        with self._lock:
+            self._user_fails.pop(key, None)
 
 
 def _hostname(host_header):
@@ -187,7 +264,8 @@ class Handler(BaseHTTPRequestHandler):
             with app.as_user(uid):
                 fn()
         except HttpError as e:
-            self._json({'error': str(e)}, e.status)
+            self._json({'error': str(e)}, e.status,
+                       extra_headers=e.extra_headers)
         except (Error, StoreError) as e:
             self._json({'error': str(e)}, e.status)
         except KeyError as e:
@@ -375,6 +453,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._run(self._post, write=True)
 
+    def _client_ip(self):
+        return self.client_address[0] if self.client_address else 'unknown'
+
+    def _check_auth_rate(self, username=None):
+        retry = self.server._auth_limiter.acquire(self._client_ip(), username)
+        if retry:
+            raise HttpError(
+                429, 'too many authentication attempts; please try again later',
+                extra_headers=[('Retry-After', str(retry))])
+
     def _post(self):
         p = urlsplit(self.path).path
         app = self.server.app
@@ -384,6 +472,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(b, dict):
             raise HttpError(400, 'request body must be a JSON object')
         if p == '/api/auth/register':
+            self._check_auth_rate()
             with self.server._reg_lock:
                 mode = self.server.effective_registration_mode()
                 if mode == 'closed':
@@ -405,7 +494,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({'user': out['user']}, status=201,
                               extra_headers=[hdr])
         if p == '/api/auth/login':
+            uname = b.get('username') if isinstance(b.get('username'), str) else ''
+            self._check_auth_rate(uname)
             out = app.login_user(b.get('username'), b.get('password'))
+            self.server._auth_limiter.clear_user(uname)
             hdr = self._session_cookie_header(out['token'])
             return self._json({'user': out['user']}, extra_headers=[hdr])
         if p == '/api/auth/logout':
@@ -414,6 +506,24 @@ class Handler(BaseHTTPRequestHandler):
                 app.logout_session(tok)
             hdr = self._session_cookie_header('', clear=True)
             return self._json({'ok': True}, extra_headers=[hdr])
+        if p == '/api/auth/logout_all':
+            if not self._user:
+                raise HttpError(401, 'authentication required')
+            app.logout_all_sessions(self._user['id'])
+            hdr = self._session_cookie_header('', clear=True)
+            return self._json({'ok': True}, extra_headers=[hdr])
+        if p == '/api/auth/password':
+            if not self._user:
+                raise HttpError(401, 'authentication required')
+            uname = self._user['username']
+            self._check_auth_rate(uname)
+            out = app.change_password(
+                self._user['id'],
+                b.get('current_password'),
+                b.get('new_password'))
+            self.server._auth_limiter.clear_user(uname)
+            hdr = self._session_cookie_header(out['token'])
+            return self._json({'user': out['user']}, extra_headers=[hdr])
         if p.startswith('/api/sandbox'):
             return self._json(sandbox.http_post(app, p, b))
         if p == '/api/threads':
@@ -530,6 +640,7 @@ class Server(ThreadingHTTPServer):
                 else os.environ.get('PGTHREADS_INVITE_CODE', ''))
         self.invite_code = (code or '').strip()
         self._reg_lock = threading.Lock()
+        self._auth_limiter = _AuthRateLimiter()
         self.allowed_hosts = set(LOCAL_HOSTS) | {h.lower() for h in allow_hosts}
         if host not in ('', '0.0.0.0', '::'):
             self.allowed_hosts.add(host.lower())

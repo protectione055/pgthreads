@@ -88,7 +88,19 @@ DRAFT_STATES = ('open', 'sent', 'discarded', 'replaced')
 MARKS = ('ignored', 'committed')
 MAX_BODY = 64 * 1024
 SESSION_TTL = 30 * 86400
+MIN_PASSWORD_LEN = 10
 _USERNAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{1,31}$')
+_DUMMY_HASH = None
+_DUMMY_LOCK = threading.Lock()
+
+
+def _dummy_hash():
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        with _DUMMY_LOCK:
+            if _DUMMY_HASH is None:
+                _DUMMY_HASH = hash_password('pgthreads-dummy-password')
+    return _DUMMY_HASH
 
 
 class StoreError(Exception):
@@ -305,8 +317,9 @@ class Store:
         if not isinstance(username, str) or not isinstance(password, str):
             raise StoreError('username and password must be text')
         uname = username.strip()
-        if len(password) < 6:
-            raise StoreError('password must be at least 6 characters')
+        if len(password) < MIN_PASSWORD_LEN:
+            raise StoreError(
+                'password must be at least %d characters' % MIN_PASSWORD_LEN)
         if len(password) > 256:
             raise StoreError('password is too long')
         pw_hash = hash_password(password)
@@ -321,6 +334,42 @@ class Store:
             c.execute('DELETE FROM sessions WHERE user_id = ?', [row['id']])
         return {'id': row['id'], 'username': row['username']}
 
+    def change_user_password(self, user_id, current_password, new_password):
+        if (not isinstance(current_password, str) or
+                not isinstance(new_password, str)):
+            raise StoreError('current_password and new_password must be text')
+        if len(new_password) < MIN_PASSWORD_LEN:
+            raise StoreError(
+                'password must be at least %d characters' % MIN_PASSWORD_LEN)
+        if len(new_password) > 256:
+            raise StoreError('password is too long')
+        with self._read() as c:
+            row = c.execute(
+                'SELECT id, username, password_hash FROM users WHERE id = ?',
+                [int(user_id)]).fetchone()
+        if not row or not verify_password(current_password,
+                                          row['password_hash']):
+            err = StoreError('Current password is incorrect')
+            err.status = 401
+            raise err
+        new_hash = hash_password(new_password)
+        with self._write(bump=False) as c:
+            cur = c.execute(
+                'UPDATE users SET password_hash = ? '
+                'WHERE id = ? AND password_hash = ?',
+                [new_hash, row['id'], row['password_hash']])
+            if cur.rowcount == 0:
+                err = StoreError('Current password is incorrect')
+                err.status = 401
+                raise err
+            c.execute('DELETE FROM sessions WHERE user_id = ?', [row['id']])
+        return {'id': row['id'], 'username': row['username'],
+                'password_hash': new_hash}
+
+    def delete_user_sessions(self, user_id):
+        with self._write(bump=False) as c:
+            c.execute('DELETE FROM sessions WHERE user_id = ?', [int(user_id)])
+
     def register_user(self, username, password, only_if_empty=False):
         if not isinstance(username, str) or not isinstance(password, str):
             raise StoreError('username and password must be text')
@@ -328,8 +377,9 @@ class Store:
         if not _USERNAME_RE.match(uname):
             raise StoreError(
                 'username must be 2-32 characters (letters, digits, _, ., -)')
-        if len(password) < 6:
-            raise StoreError('password must be at least 6 characters')
+        if len(password) < MIN_PASSWORD_LEN:
+            raise StoreError(
+                'password must be at least %d characters' % MIN_PASSWORD_LEN)
         if len(password) > 256:
             raise StoreError('password is too long')
         pw_hash = hash_password(password)
@@ -360,7 +410,12 @@ class Store:
             row = c.execute(
                 'SELECT id, username, password_hash, created_at FROM users '
                 'WHERE username = ?', [uname]).fetchone()
-        if not row or not verify_password(password, row['password_hash']):
+        if not row:
+            verify_password(password, _dummy_hash())
+            err = StoreError('Invalid username or password')
+            err.status = 401
+            raise err
+        if not verify_password(password, row['password_hash']):
             err = StoreError('Invalid username or password')
             err.status = 401
             raise err
