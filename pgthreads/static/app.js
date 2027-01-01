@@ -2592,16 +2592,22 @@ async function runPoll() {
 }
 
 function showAuthScreen(authInfo, onSuccess) {
-  let mode = authInfo.has_users ? 'login' : 'register';
+  const regMode = authInfo.registration_mode || (authInfo.has_users ? 'closed' : 'open');
+  const canRegister = regMode === 'open' || regMode === 'invite';
+  let mode = (authInfo.has_users || !canRegister) ? 'login' : 'register';
   const screen = $('#auth-screen');
   $('#top').hidden = true;
   $('#layout').hidden = true;
   screen.hidden = false;
 
   const render = () => {
+    if (!canRegister) mode = 'login';
     const uInp = h('input', { type: 'text', placeholder: 'Username (e.g. alice)', autocomplete: 'username' });
     const pInp = h('input', { type: 'password', placeholder: mode === 'register' ? 'Password (at least 6 characters)' : 'Password', autocomplete: mode === 'register' ? 'new-password' : 'current-password' });
     const p2Inp = mode === 'register' ? h('input', { type: 'password', placeholder: 'Confirm password', autocomplete: 'new-password' }) : null;
+    const invInp = (mode === 'register' && regMode === 'invite')
+      ? h('input', { type: 'password', placeholder: 'Invite code', autocomplete: 'off' })
+      : null;
     const errEl = h('div', { class: 'auth-err' });
     const submitBtn = h('button', { class: 'primary auth-submit', type: 'submit' },
       mode === 'register' ? 'Create account' : 'Sign in');
@@ -2614,9 +2620,12 @@ function showAuthScreen(authInfo, onSuccess) {
         const password = pInp.value;
         if (!username || !password) { errEl.textContent = 'Enter username and password.'; return; }
         if (mode === 'register' && password !== p2Inp.value) { errEl.textContent = 'Passwords do not match.'; return; }
+        if (invInp && !invInp.value.trim()) { errEl.textContent = 'Enter invite code.'; return; }
         submitBtn.disabled = true;
         try {
-          await api(mode === 'register' ? '/api/auth/register' : '/api/auth/login', { username, password });
+          const payload = { username, password };
+          if (invInp) payload.invite_code = invInp.value.trim();
+          await api(mode === 'register' ? '/api/auth/register' : '/api/auth/login', payload);
           screen.hidden = true;
           $('#top').hidden = false;
           $('#layout').hidden = false;
@@ -2631,6 +2640,7 @@ function showAuthScreen(authInfo, onSuccess) {
       h('label', null, 'Username'), uInp,
       h('label', null, 'Password'), pInp,
       p2Inp ? h('label', null, 'Confirm password') : null, p2Inp,
+      invInp ? h('label', null, 'Invite code') : null, invInp,
       submitBtn,
       errEl);
 
@@ -2639,11 +2649,13 @@ function showAuthScreen(authInfo, onSuccess) {
         h('h2', null, 'pgthreads'),
         h('p', { class: 'auth-sub' },
           mode === 'register'
-            ? 'Create a personal account to keep your registered emails, sending mailbox, comments, and read state separate.'
+            ? (regMode === 'invite'
+              ? 'Create a personal account with an invite code.'
+              : 'Create a personal account to keep your registered emails, sending mailbox, comments, and read state separate.')
             : 'Sign in to access your mailing list threads, comments, and email settings.'),
-        h('div', { class: 'auth-tabs' },
+        canRegister ? h('div', { class: 'auth-tabs' },
           h('button', { class: mode === 'login' ? 'active' : '', type: 'button', onclick: () => { mode = 'login'; render(); } }, 'Sign in'),
-          h('button', { class: mode === 'register' ? 'active' : '', type: 'button', onclick: () => { mode = 'register'; render(); } }, 'Create account')),
+          h('button', { class: mode === 'register' ? 'active' : '', type: 'button', onclick: () => { mode = 'register'; render(); } }, 'Create account')) : null,
         form));
     uInp.focus();
   };

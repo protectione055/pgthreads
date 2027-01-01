@@ -1,9 +1,11 @@
 """HTTP server: the web UI, a JSON API and an MCP endpoint at /mcp."""
 
+import hmac
 import html
 import json
 import mimetypes
 import os
+import threading
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -202,6 +204,7 @@ class Handler(BaseHTTPRequestHandler):
                 'authenticated': self._user is not None,
                 'user': self._user,
                 'has_users': app.user_count() > 0,
+                'registration_mode': self.server.effective_registration_mode(),
             })
         if p == '/api/config':
             return self._json({'lists': app.src.names,
@@ -366,7 +369,23 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(b, dict):
             raise HttpError(400, 'request body must be a JSON object')
         if p == '/api/auth/register':
-            out = app.register_user(b.get('username'), b.get('password'))
+            with self.server._reg_lock:
+                mode = self.server.effective_registration_mode()
+                if mode == 'closed':
+                    raise HttpError(403, 'registration is disabled')
+                if mode == 'invite':
+                    code = b.get('invite_code')
+                    if (not isinstance(code, str) or
+                            not self.server.invite_code or
+                            not hmac.compare_digest(
+                                code.strip().encode('utf-8'),
+                                self.server.invite_code.encode('utf-8'))):
+                        raise HttpError(403, 'invalid invite code')
+                first_only = (self.server.registration_mode == 'auto'
+                              and not self.server.invite_code)
+                out = app.register_user(
+                    b.get('username'), b.get('password'),
+                    only_if_empty=first_only)
             hdr = self._session_cookie_header(out['token'])
             return self._json({'user': out['user']}, status=201,
                               extra_headers=[hdr])
@@ -480,11 +499,34 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = True
 
     def __init__(self, app, host='127.0.0.1', port=8765, verbose=False,
-                 allow_hosts=(), require_auth=False):
+                 allow_hosts=(), require_auth=False,
+                 registration_mode=None, invite_code=None):
         ThreadingHTTPServer.__init__(self, (host, port), Handler)
         self.app = app
         self.verbose = verbose
         self.require_auth = bool(require_auth)
+        mode = (registration_mode if registration_mode is not None
+                else os.environ.get('PGTHREADS_REGISTRATION_MODE', 'auto'))
+        mode = (mode or 'auto').strip().lower()
+        if mode not in ('auto', 'open', 'invite', 'closed'):
+            raise ValueError('invalid registration_mode: %r' % (mode,))
+        self.registration_mode = mode
+        code = (invite_code if invite_code is not None
+                else os.environ.get('PGTHREADS_INVITE_CODE', ''))
+        self.invite_code = (code or '').strip()
+        self._reg_lock = threading.Lock()
         self.allowed_hosts = set(LOCAL_HOSTS) | {h.lower() for h in allow_hosts}
         if host not in ('', '0.0.0.0', '::'):
             self.allowed_hosts.add(host.lower())
+
+    def effective_registration_mode(self):
+        if self.registration_mode == 'open':
+            return 'open'
+        if self.registration_mode == 'closed':
+            return 'closed'
+        if self.registration_mode == 'invite':
+            return 'invite' if self.invite_code else 'closed'
+        # 'auto': invite if invite_code is set; else allow first user only
+        if self.invite_code:
+            return 'invite'
+        return 'open' if self.app.user_count() == 0 else 'closed'

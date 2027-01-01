@@ -111,7 +111,8 @@ class AccountsAndMailTest(MailBase):
         self.app.set_mark('bug-19780', 'ignored')
         self.app.post_comment('bug-19780', 'Legacy note before accounts', None)
 
-        srv = Server(self.app, host='127.0.0.1', port=0, require_auth=True)
+        srv = Server(self.app, host='127.0.0.1', port=0, require_auth=True,
+                     registration_mode='open')
         port = srv.server_address[1]
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()

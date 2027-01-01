@@ -50,6 +50,17 @@ def mail_text(text):
     return s.replace('(at)', '@').replace('(dot)', '.')
 
 
+def resolve_db_path(data_dir, db_path=None):
+    """Resolve the SQLite DB path, preserving legacy pgfix.db if present."""
+    if db_path:
+        return db_path
+    db_path = os.path.join(data_dir, 'pgthreads.db')
+    old = os.path.join(data_dir, 'pgfix.db')
+    if os.path.isfile(old) and not os.path.isfile(db_path):
+        return old          # the tool's first name
+    return db_path
+
+
 class App:
     """source: a Lists, or one MailSource."""
 
@@ -59,11 +70,7 @@ class App:
         self.src = source
         self.source = Source(source.data_dir, source.fetcher, source.offline,
                              repo, now=source.now)
-        if not db_path:
-            db_path = os.path.join(source.data_dir, 'pgthreads.db')
-            old = os.path.join(source.data_dir, 'pgfix.db')
-            if os.path.isfile(old) and not os.path.isfile(db_path):
-                db_path = old       # the tool's first name
+        db_path = resolve_db_path(source.data_dir, db_path)
         self.store = Store(db_path)
         self.outlook = OutlookClient(source.data_dir, self.store)
         self.mail = MailManager(source.data_dir, self.store)
@@ -84,15 +91,17 @@ class App:
     def user_count(self):
         return self.store.user_count()
 
-    def register_user(self, username, password):
-        user = self.store.register_user(username, password)
+    def register_user(self, username, password, only_if_empty=False):
+        user = self.store.register_user(username, password,
+                                        only_if_empty=only_if_empty)
         token = self.store.create_session(user['id'])
         return {'user': {'id': user['id'], 'username': user['username']},
                 'token': token}
 
     def login_user(self, username, password):
         user = self.store.authenticate_user(username, password)
-        token = self.store.create_session(user['id'])
+        token = self.store.create_session(
+            user['id'], expected_pw_hash=user['password_hash'])
         return {'user': {'id': user['id'], 'username': user['username']},
                 'token': token}
 

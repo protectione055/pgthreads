@@ -280,7 +280,32 @@ class Store:
         with self._read() as c:
             return c.execute('SELECT count(*) FROM users').fetchone()[0]
 
-    def register_user(self, username, password):
+    def list_users(self):
+        with self._read() as c:
+            return [dict(r) for r in c.execute(
+                'SELECT id, username, created_at FROM users ORDER BY id')]
+
+    def set_user_password(self, username, password):
+        if not isinstance(username, str) or not isinstance(password, str):
+            raise StoreError('username and password must be text')
+        uname = username.strip()
+        if len(password) < 6:
+            raise StoreError('password must be at least 6 characters')
+        if len(password) > 256:
+            raise StoreError('password is too long')
+        pw_hash = hash_password(password)
+        with self._write(bump=False) as c:
+            row = c.execute(
+                'SELECT id, username FROM users WHERE username = ?',
+                [uname]).fetchone()
+            if not row:
+                raise StoreError('no such user: %r' % uname)
+            c.execute('UPDATE users SET password_hash = ? WHERE id = ?',
+                      [pw_hash, row['id']])
+            c.execute('DELETE FROM sessions WHERE user_id = ?', [row['id']])
+        return {'id': row['id'], 'username': row['username']}
+
+    def register_user(self, username, password, only_if_empty=False):
         if not isinstance(username, str) or not isinstance(password, str):
             raise StoreError('username and password must be text')
         uname = username.strip()
@@ -294,6 +319,11 @@ class Store:
         pw_hash = hash_password(password)
         now = time.time()
         with self._write(bump=False) as c:
+            if only_if_empty and c.execute(
+                    'SELECT 1 FROM users LIMIT 1').fetchone():
+                err = StoreError('registration is disabled')
+                err.status = 403
+                raise err
             existing = c.execute(
                 'SELECT 1 FROM users WHERE username = ?', [uname]).fetchone()
             if existing:
@@ -319,12 +349,23 @@ class Store:
             err.status = 401
             raise err
         return {'id': row['id'], 'username': row['username'],
-                'created_at': row['created_at']}
+                'created_at': row['created_at'],
+                'password_hash': row['password_hash']}
 
-    def create_session(self, user_id, ttl=SESSION_TTL):
+    def create_session(self, user_id, ttl=SESSION_TTL, expected_pw_hash=None):
         token = secrets.token_urlsafe(32)
         now = time.time()
         with self._write(bump=False) as c:
+            if expected_pw_hash is not None:
+                row = c.execute(
+                    'SELECT password_hash FROM users WHERE id = ?',
+                    [int(user_id)]).fetchone()
+                if not row or not hmac.compare_digest(
+                        row['password_hash'].encode('utf-8'),
+                        expected_pw_hash.encode('utf-8')):
+                    err = StoreError('Invalid username or password')
+                    err.status = 401
+                    raise err
             c.execute('DELETE FROM sessions WHERE expires_at <= ?', [now])
             c.execute(
                 'INSERT INTO sessions(token_hash, user_id, created_at, '
