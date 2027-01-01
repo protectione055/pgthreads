@@ -157,6 +157,15 @@ class Store:
             c.executescript(SCHEMA)
             self._migrate(c)
             self._adopt_reviews(c)
+            row = c.execute(
+                "SELECT v FROM meta WHERE k = 'db_id'").fetchone()
+            if row is None:
+                db_id = secrets.randbits(48)
+                c.execute(
+                    "INSERT INTO meta(k, v) VALUES('db_id', ?)", [db_id])
+            else:
+                db_id = row[0]
+            self.db_id = '%012x' % db_id
             c.commit()
         finally:
             c.close()
@@ -235,6 +244,13 @@ class Store:
 
     def current_user_id(self):
         return getattr(self._tls, 'user_id', 0)
+
+    def owner_key(self, uid=None):
+        """Stable per-user namespace scoped to this database."""
+        uid = self.current_user_id() if uid is None else int(uid)
+        if uid == 0:
+            return '0'
+        return '%s_%d' % (self.db_id, uid)
 
     @contextmanager
     def as_user(self, user_id):

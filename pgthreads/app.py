@@ -74,7 +74,8 @@ class App:
         self.store = Store(db_path)
         self.outlook = OutlookClient(source.data_dir, self.store)
         self.mail = MailManager(source.data_dir, self.store)
-        self.local = LocalPatches(os.path.join(source.data_dir, 'local'))
+        self.local = LocalPatches(os.path.join(source.data_dir, 'local'),
+                                  owner_key_fn=self.store.owner_key)
         self.cf = CommitFest(source.data_dir, source.fetcher, source.offline,
                              now=source.now,
                              yield_check=self._mail_fetching_threads)

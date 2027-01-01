@@ -44,19 +44,29 @@ def check_patch(filename, text):
 
 
 class LocalPatches:
-    def __init__(self, root):
+    def __init__(self, root, owner_key_fn=None):
         self.root = root
+        self._owner_key_fn = owner_key_fn or (lambda: '0')
 
-    def _tdir(self, topic):
+    def _base(self):
+        key = str(self._owner_key_fn() or '0')
+        if key == '0':
+            return self.root
+        return os.path.join(self.root, '_users', key)
+
+    def _topic_dirname(self, topic):
         name = quote(topic, safe='')
         if name[:1] == '.':
             name = '%2E' + name[1:]
-        return os.path.join(self.root, name)
+        return name
+
+    def _tdir(self, topic):
+        return os.path.join(self._base(), self._topic_dirname(topic))
 
     def topics(self):
         try:
-            return {unquote(x) for x in os.listdir(self.root)
-                    if x[:1] != '.'}
+            return {unquote(x) for x in os.listdir(self._base())
+                    if x[:1] != '.' and x != '_users'}
         except OSError:
             return set()
 
@@ -125,8 +135,14 @@ class LocalPatches:
             meta['updated'] = now
         else:
             os.makedirs(tdir, exist_ok=True)
-            n = 1 + max([int(x) for x in os.listdir(tdir) if x.isdigit()]
-                        or [0])
+            nums = [int(x) for x in os.listdir(tdir) if x.isdigit()]
+            # Avoid colliding with legacy shared local-N IDs referenced by
+            # pre-isolation comments or drafts.
+            legacy_tdir = os.path.join(self.root, self._topic_dirname(topic))
+            if legacy_tdir != tdir and os.path.isdir(legacy_tdir):
+                nums.extend(int(x) for x in os.listdir(legacy_tdir)
+                            if x.isdigit())
+            n = 1 + max(nums or [0])
             while True:
                 sdir = os.path.join(tdir, str(n))
                 try:

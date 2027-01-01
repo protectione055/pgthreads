@@ -319,9 +319,19 @@ class OutlookClient:
         self.store.set_settings({'outlook_client_id': cid})
         return self.status()
 
-    def _load_token(self):
+    def _owner_key(self, uid=None):
+        return self.store.owner_key(uid)
+
+    def _token_path(self, uid=None):
+        key = self._owner_key(uid)
+        if key == '0':
+            return self.token_path
+        return os.path.join(
+            self.data_dir, 'mail_tokens', 'outlook_user_%s.json' % key)
+
+    def _load_token(self, uid=None):
         try:
-            with open(self.token_path, 'r', encoding='utf-8') as f:
+            with open(self._token_path(uid), 'r', encoding='utf-8') as f:
                 data = json.load(f)
             return data if isinstance(data, dict) else None
         except FileNotFoundError:
@@ -329,16 +339,17 @@ class OutlookClient:
         except (OSError, ValueError):
             return None
 
-    def _save_token(self, data):
-        os.makedirs(self.data_dir, exist_ok=True)
-        tmp = self.token_path + '.tmp.%d' % os.getpid()
+    def _save_token(self, data, uid=None):
+        path = self._token_path(uid)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + '.tmp.%d' % os.getpid()
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         try:
             with os.fdopen(fd, 'w', encoding='utf-8') as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
-            os.replace(tmp, self.token_path)
+            os.replace(tmp, path)
             try:
-                os.chmod(self.token_path, 0o600)
+                os.chmod(path, 0o600)
             except OSError:
                 pass
         except BaseException:
@@ -362,7 +373,7 @@ class OutlookClient:
 
     def logout(self):
         try:
-            os.unlink(self.token_path)
+            os.unlink(self._token_path())
         except FileNotFoundError:
             pass
         return self.status()
@@ -382,6 +393,7 @@ class OutlookClient:
                       if now - v['at'] > _STATE_TTL]:
                 del self._pending[k]
             self._pending[state] = {
+                'owner_key': self._owner_key(),
                 'verifier': verifier,
                 'redirect_uri': redirect_uri,
                 'at': now,
@@ -408,7 +420,8 @@ class OutlookClient:
             raise Error('Missing authorization code or state')
         with self._lock:
             flow = self._pending.pop(state, None)
-        if not flow or self._now() - flow['at'] > _STATE_TTL:
+        if (not flow or self._now() - flow['at'] > _STATE_TTL or
+                flow.get('owner_key', '0') != self._owner_key()):
             raise Error('Outlook sign-in session expired; please try again.')
         cid = self.client_id()
         if not cid:

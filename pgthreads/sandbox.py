@@ -57,8 +57,17 @@ class SandboxError(Error):
     status = 409
 
 
+class SandboxDisabled(Error):
+    status = 403
+
+
 class Unavailable(SandboxError):
     status = 503
+
+
+def sandbox_enabled():
+    val = os.environ.get('PGTHREADS_ENABLE_SANDBOX', '1').strip().lower()
+    return val not in ('0', 'false', 'no', 'off')
 
 
 def _env_int(name, default):
@@ -503,33 +512,42 @@ class Sandboxes:
                             timeout=30)
         return r.ok and r.out.strip() == '1'
 
+    def _check_owner(self, st, owner_key=None):
+        if owner_key is not None and str(st.get('owner_key', '0')) != str(owner_key):
+            raise NotFound('no sandbox %r' % st.get('name'))
+
     # ---- what callers use
 
-    def list(self, topic=None):
+    def list(self, topic=None, owner_key=None):
         names = self._names_on_disk()
         containers = self._containers() if names else {}
         out = []
         for n in names:
             st = self._load(n)
-            if st and (topic is None or st.get('topic') == topic):
+            if not st:
+                continue
+            if owner_key is not None and str(st.get('owner_key', '0')) != str(owner_key):
+                continue
+            if topic is None or st.get('topic') == topic:
                 out.append(self._view(st, containers))
         out.sort(key=lambda s: -s.get('created', 0))
         return out
 
-    def status(self, name, wait=0):
+    def status(self, name, wait=0, owner_key=None):
         self._check_name(name)
         deadline = self.clock() + max(0, min(wait or 0, 600))
         while True:
             st = self._load(name)
             if st is None:
                 raise NotFound('no sandbox %r' % name)
+            self._check_owner(st, owner_key)
             if st['state'] != 'creating' or self.clock() >= deadline:
                 break
             time.sleep(1)
         return self._view(st, self._containers())
 
     def create(self, patches, topic=None, set_id=None, subject=None,
-               wait=False, on_step=None, skipped=()):
+               wait=False, on_step=None, skipped=(), owner_key='0'):
         """Start a sandbox for `patches`, a list of (file name, bytes) in
         the order they apply.  Returns its state; with wait=False the work
         goes on in a thread and status() follows it."""
@@ -553,6 +571,7 @@ class Sandboxes:
             name = PREFIX + secrets.token_hex(3)
             now = self.clock()
             st = {'name': name, 'state': 'creating', 'image': self.image,
+                  'owner_key': str(owner_key if owner_key is not None else '0'),
                   'topic': topic, 'set': set_id, 'subject': subject,
                   'patches': [p[0] for p in patches], 'created': now,
                   'skipped': [{'patch': n, 'why': w} for n, w in skipped],
@@ -858,11 +877,16 @@ class Sandboxes:
 
     # ---- after it is made
 
-    def exec(self, name, command, timeout=300, stdin=None):
+    def exec(self, name, command, timeout=300, stdin=None, owner_key=None):
         """Run `command` with bash in the sandbox, as the user pg in the
         source tree.  Returns its exit code and output.  It is killed inside
         the container after `timeout` seconds."""
         self._check_name(name)
+        if owner_key is not None:
+            st = self._load(name)
+            if st is None:
+                raise NotFound('no sandbox %r' % name)
+            self._check_owner(st, owner_key)
         if not isinstance(command, str) or not command.strip():
             raise SandboxError('command is empty')
         try:
@@ -890,8 +914,13 @@ class Sandboxes:
             out['note'] = 'stopped after %d seconds' % timeout
         return out
 
-    def destroy(self, name):
+    def destroy(self, name, owner_key=None):
         self._check_name(name)
+        if owner_key is not None:
+            st = self._load(name)
+            if st is None:
+                raise NotFound('no sandbox %r' % name)
+            self._check_owner(st, owner_key)
         self._need_docker()
         removed = False
         if self._is_ours(name):
@@ -912,12 +941,12 @@ class Sandboxes:
             shutil.rmtree(logdir, ignore_errors=True)
         return {'destroyed': name, 'container_removed': removed}
 
-    def overview(self, topic=None):
+    def overview(self, topic=None, owner_key=None):
         c = self.check()
         out = {'docker': c, 'limits': self.limits}
         if c['ok']:
             out['image'] = self.image_info()
-            out['sandboxes'] = self.list(topic)
+            out['sandboxes'] = self.list(topic, owner_key=owner_key)
         else:
             out['sandboxes'] = []
         return out
@@ -975,27 +1004,35 @@ def create_for(app, topic, set_id=None, wait=False, files=None):
         subject = app.topic(topic).get('subject')
     except Exception:
         pass
+    owner_key = app.store.owner_key()
     return manager(app).create(patches, topic=topic, set_id=set_id,
-                               subject=subject, wait=wait, skipped=skipped)
+                               subject=subject, wait=wait, skipped=skipped,
+                               owner_key=owner_key)
 
 
 # ---- HTTP, called from server.py; Host and Origin are checked there
 
 def http_get(app, path, q):
+    if not sandbox_enabled():
+        raise SandboxDisabled('sandbox is disabled on this server')
     m = manager(app)
+    owner_key = app.store.owner_key()
     if path == '/api/sandbox':
-        return m.overview(q.get('topic'))
+        return m.overview(q.get('topic'), owner_key=owner_key)
     if path == '/api/sandbox/status':
-        return m.status(q.get('name'))
+        return m.status(q.get('name'), owner_key=owner_key)
     raise NotFound('not found')
 
 
 def http_post(app, path, b):
+    if not sandbox_enabled():
+        raise SandboxDisabled('sandbox is disabled on this server')
     m = manager(app)
+    owner_key = app.store.owner_key()
     if path == '/api/sandbox/create':
         return create_for(app, app.src.resolve(b['topic']), b.get('set'))
     if path == '/api/sandbox/destroy':
-        return m.destroy(b.get('name'))
+        return m.destroy(b.get('name'), owner_key=owner_key)
     if path == '/api/sandbox/image':
         return m.build_image(wait=False, pull=bool(b.get('pull')))
     raise NotFound('not found')
@@ -1068,7 +1105,10 @@ TOOL_NAMES = {t['name'] for t in TOOLS}
 
 
 def call_tool(app, name, a):
+    if not sandbox_enabled():
+        raise SandboxDisabled('sandbox is disabled on this server')
     m = manager(app)
+    owner_key = app.store.owner_key()
     if name == 'sandbox_create':
         st = create_for(app, a['topic'], a.get('set'), files=a.get('files'))
         return {'name': st['name'], 'state': st['state'],
@@ -1078,13 +1118,13 @@ def call_tool(app, name, a):
     if name == 'sandbox_status':
         if a.get('name'):
             wait = min(int(a.get('wait_seconds') or 0), 120)
-            return _brief(m.status(a['name'], wait))
-        return [_brief(s) for s in m.list()]
+            return _brief(m.status(a['name'], wait, owner_key=owner_key))
+        return [_brief(s) for s in m.list(owner_key=owner_key)]
     if name == 'sandbox_exec':
         return m.exec(a['name'], a['command'], a.get('timeout_seconds') or 300,
-                      a.get('stdin'))
+                      a.get('stdin'), owner_key=owner_key)
     if name == 'sandbox_destroy':
-        return m.destroy(a['name'])
+        return m.destroy(a['name'], owner_key=owner_key)
     raise KeyError(name)
 
 

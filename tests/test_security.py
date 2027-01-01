@@ -211,5 +211,93 @@ class OAuthXssTest(SecurityBase):
             srv.server_close()
 
 
+class MultiUserIsolationTest(SecurityBase):
+    def test_outlook_tokens_and_state_isolated_per_user(self):
+        from pgthreads.outlook import OutlookClient
+        from pgthreads.patch import Error
+
+        u1 = self.app.register_user('alice', 'password1234')['user']['id']
+        u2 = self.app.register_user('bob', 'password5678')['user']['id']
+
+        ol = OutlookClient(self.tmp.name, self.app.store)
+        with self.app.as_user(u1):
+            ol.set_client_id('11111111-2222-3333-4444-555555555555')
+            ol._save_token({'access_token': 'tok-alice', 'email': 'a@outlook.com'})
+            self.assertTrue(ol.status()['signed_in'])
+            url = ol.start_auth('http://127.0.0.1:8765/api/outlook/callback')
+            from urllib.parse import parse_qs, urlsplit
+            state = parse_qs(urlsplit(url).query)['state'][0]
+
+        with self.app.as_user(u2):
+            self.assertFalse(ol.status()['signed_in'])
+            self.assertEqual(ol.status()['email'], '')
+            with self.assertRaises(Error):
+                ol.finish_auth(code='c', state=state)
+
+        # A different SQLite DB sharing the same data_dir has a distinct db_id
+        from pgthreads.store import Store
+        other_store = Store(os.path.join(self.tmp.name, 'other.db'))
+        other_u1 = other_store.register_user('alice2', 'password1234')['id']
+        other_ol = OutlookClient(self.tmp.name, other_store)
+        with other_store.as_user(other_u1):
+            self.assertFalse(other_ol.status()['signed_in'])
+
+    def test_local_patches_isolated_per_user(self):
+        u1 = self.app.register_user('alice', 'password1234')['user']['id']
+        u2 = self.app.register_user('bob', 'password5678')['user']['id']
+        patch_text = (
+            '--- a/src/foo.c\n+++ b/src/foo.c\n@@ -1,1 +1,1 @@\n-old\n+new\n'
+        )
+        # Pre-existing legacy shared patch occupies local-1
+        self.app.submit_patch('bug-19780', 'v0-legacy.patch', patch_text, 'legacy')
+        with self.app.as_user(u1):
+            res = self.app.submit_patch('bug-19780', 'v1-fix.patch', patch_text,
+                                        'alice')
+            self.assertEqual(res['set'], 'local-2')
+            self.assertIn('bug-19780', self.app.local.topics())
+            self.assertEqual(len(self.app.local.sets('bug-19780')), 1)
+
+        with self.app.as_user(u2):
+            self.assertNotIn('bug-19780', self.app.local.topics())
+            self.assertEqual(self.app.local.sets('bug-19780'), [])
+
+    def test_sandbox_disabled_and_owner_isolation(self):
+        from pgthreads import sandbox
+        from pgthreads.patch import NotFound
+
+        # Disabled via env var blocks HTTP and MCP
+        with mock.patch.dict(os.environ, {'PGTHREADS_ENABLE_SANDBOX': '0'}):
+            self.assertFalse(sandbox.sandbox_enabled())
+            with self.assertRaises(sandbox.SandboxDisabled):
+                sandbox.http_get(self.app, '/api/sandbox', {})
+            with self.assertRaises(sandbox.SandboxDisabled):
+                sandbox.http_post(self.app, '/api/sandbox/create', {'topic': 'bug-19780'})
+            with self.assertRaises(sandbox.SandboxDisabled):
+                sandbox.call_tool(self.app, 'sandbox_status', {})
+
+        # Owner isolation on Sandboxes state (including owner_key='0' stdio MCP)
+        mgr = sandbox.Sandboxes(self.tmp.name)
+        st = {
+            'name': 'pgthreads-sb-abcdef',
+            'state': 'ready',
+            'owner_key': 'db1_1',
+            'topic': 'bug-19780',
+            'created': 100.0,
+            'steps': [],
+        }
+        mgr._save(st)
+        self.assertEqual(len(mgr.list(owner_key='db1_1')), 1)
+        self.assertEqual(len(mgr.list(owner_key='db1_2')), 0)
+        self.assertEqual(len(mgr.list(owner_key='0')), 0)
+        self.assertEqual(len(mgr.list(owner_key=None)), 1)
+        for bad_owner in ('db1_2', '0'):
+            with self.assertRaises(NotFound):
+                mgr.status('pgthreads-sb-abcdef', owner_key=bad_owner)
+            with self.assertRaises(NotFound):
+                mgr.exec('pgthreads-sb-abcdef', 'echo hi', owner_key=bad_owner)
+            with self.assertRaises(NotFound):
+                mgr.destroy('pgthreads-sb-abcdef', owner_key=bad_owner)
+
+
 if __name__ == '__main__':
     unittest.main()
