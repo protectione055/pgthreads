@@ -28,7 +28,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary:hover { filter: brightness(1.1); }
 button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 button:disabled { opacity: .5; cursor: default; }
-select, input[type=search], input[type=text], textarea { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 5px 8px; }
+select, input[type=search], input[type=text], input[type=email], input[type=password], textarea { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 5px 8px; }
 textarea { width: 100%; min-height: 84px; resize: vertical; font: 13px/1.45 var(--mono); display: block; }
 .dim { color: var(--dim); }
 .grow { flex: 1; }
@@ -297,35 +297,78 @@ table.syms .sym:hover { color: var(--accent); text-decoration: underline; }
 .composer-meta .warn { color: var(--warn); font-weight: 600; }
 .composer-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--bg2); border-top: 1px solid var(--line); }
 .composer-foot .badge { background: var(--warn); color: #fff; }
-.acct-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: middle; }
-.acct-box { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; background: var(--bg2); margin: 8px 0 12px; }
-.acct-box summary { cursor: pointer; font-size: 12px; color: var(--accent); margin-top: 6px; }
-.acct-box ol { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--dim); }
-.acct-box ol li { margin: 4px 0; }
-.acct-box code { font: 11px var(--mono); background: var(--bg); padding: 1px 4px; border-radius: 4px; border: 1px solid var(--line); }
-.acct-header { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
-.provider-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-.provider-tab { flex: 1; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font-weight: 500; cursor: pointer; text-align: center; }
-.provider-tab.active { border-color: var(--accent); background: rgba(9, 105, 218, 0.08); color: var(--accent); font-weight: 600; }
-.submode-tabs { display: flex; gap: 6px; margin: 6px 0 10px; }
-.submode-tab { font-size: 12px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--dim); cursor: pointer; }
-.submode-tab.active { border-color: var(--accent); color: var(--accent); background: rgba(9, 105, 218, 0.08); font-weight: 600; }
+.acct-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: middle; flex-shrink: 0; }
+dialog.acct-dlg { width: min(420px, 92vw); padding: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(0, 0, 0, .22); }
+dialog.acct-dlg::backdrop { background: rgba(0, 0, 0, .42); backdrop-filter: blur(2px); }
+.acct-top { display: flex; align-items: center; gap: 10px; padding: 16px 20px 12px; }
+.acct-top h3 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.acct-close { margin-left: auto; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; border-radius: 7px; color: var(--dim); display: inline-flex; align-items: center; justify-content: center; }
+.acct-close:hover { background: var(--bg2); color: var(--fg); }
+.acct-user { display: flex; align-items: center; gap: 8px; padding: 0 20px 12px; font-size: 13px; }
+.acct-user .acct-signout { margin-left: auto; border: 0; background: none; padding: 2px 6px; border-radius: 5px; font-size: 12px; color: var(--dim); }
+.acct-user .acct-signout:hover { color: var(--fg); background: var(--bg2); }
+.acct-nav { display: flex; gap: 20px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+.acct-nav button { border: 0; background: none; border-radius: 0; padding: 9px 0; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--dim); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+.acct-nav button:hover { background: none; color: var(--fg); }
+.acct-nav button.active { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+.acct-nav .acct-count { font-size: 11px; color: var(--dim); font-weight: 500; }
+.acct-body { padding: 20px 20px 22px; }
+.acct-lead { margin: 0 0 16px; font-size: 13px; color: var(--dim); line-height: 1.45; }
+.provider-stack { display: flex; flex-direction: column; gap: 10px; }
+.provider-row { display: flex; gap: 6px; align-items: stretch; }
+.provider-btn { flex: 1; height: 44px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 11px; text-align: left; transition: background .12s, border-color .12s; }
+.provider-btn:hover { background: var(--bg2); border-color: var(--dim); }
+.provider-btn.subtle { height: 40px; font-size: 13px; font-weight: 500; color: var(--fg); justify-content: center; gap: 8px; }
+.provider-chev { margin-left: auto; color: var(--dim); font-size: 17px; line-height: 1; }
+.provider-cfg { width: 40px; padding: 0; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--dim); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.provider-cfg:hover { background: var(--bg2); color: var(--fg); }
+.acct-or { display: flex; align-items: center; gap: 12px; margin: 16px 0; font-size: 12px; color: var(--dim); }
+.acct-or::before, .acct-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.acct-subhead { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.acct-back { border: 0; background: none; padding: 4px 6px; margin-left: -6px; border-radius: 6px; color: var(--dim); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
+.acct-back:hover { background: var(--bg2); color: var(--fg); }
+.acct-subhead-title { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; margin-left: 2px; }
+.acct-form { display: flex; flex-direction: column; gap: 12px; }
+.acct-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 500; color: var(--dim); }
+.acct-field input, .acct-add-row input { width: 100%; height: 38px; padding: 0 11px; border-radius: 8px; font-size: 13px; color: var(--fg); transition: border-color .12s, box-shadow .12s; }
+.acct-field input:focus, .acct-add-row input:focus, .auth-card input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(9, 105, 218, .15); }
+.acct-submit { width: 100%; height: 38px; border-radius: 8px; font-size: 13px; font-weight: 500; margin-top: 4px; }
+.acct-help { margin-top: 14px; font-size: 12px; color: var(--dim); }
+.acct-help summary { cursor: pointer; color: var(--dim); user-select: none; list-style: none; display: inline-flex; align-items: center; gap: 4px; }
+.acct-help summary::-webkit-details-marker { display: none; }
+.acct-help summary:hover { color: var(--accent); }
+.acct-help ol { margin: 8px 0 0; padding-left: 18px; line-height: 1.55; }
+.acct-help ol li { margin: 4px 0; }
+.acct-help code { font: 11px var(--mono); background: var(--bg2); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line); user-select: all; word-break: break-all; }
+.acct-connected { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg2); }
+.acct-connected-info { min-width: 0; flex: 1; }
+.acct-connected-email { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-connected-meta { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.acct-connected-acts { display: flex; gap: 8px; margin-top: 14px; }
+.acct-connected-acts button { flex: 1; height: 34px; border-radius: 8px; font-size: 13px; }
+.acct-connected-acts button.danger:hover { border-color: var(--bad); color: var(--bad); background: var(--del); }
+.acct-also { margin-top: 12px; width: 100%; height: 34px; border-radius: 8px; font-size: 12px; border-style: dashed; background: transparent; color: var(--dim); }
+.acct-also:hover { color: var(--fg); border-style: solid; background: var(--bg2); }
+.acct-add-row { display: flex; gap: 8px; align-items: center; }
+.acct-add-row button { height: 38px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 500; flex-shrink: 0; }
+.acct-foot-note { margin-top: 12px; font-size: 12px; color: var(--dim); }
 .provider-badge { font-size: 11px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--dim); }
-.email-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
-.email-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); font: 12px var(--mono); }
+.email-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.email-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg2); font: 12px var(--mono); }
 .email-chip button { border: none; background: transparent; color: var(--dim); cursor: pointer; padding: 0 2px; font-size: 14px; line-height: 1; }
 .email-chip button:hover { color: var(--bad, #cf222e); }
-#auth-screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 20px; z-index: 100; }
+#auth-screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg2); padding: 20px; z-index: 100; }
 #auth-screen[hidden] { display: none; }
-.auth-card { width: 100%; max-width: 380px; background: var(--card, #fff); border: 1px solid var(--line); border-radius: 10px; padding: 24px; box-shadow: 0 8px 30px rgba(0,0,0,0.06); }
-.auth-card h2 { margin: 0 0 4px; font-size: 20px; }
-.auth-card .auth-sub { color: var(--dim); font-size: 13px; margin: 0 0 16px; }
-.auth-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
-.auth-tabs button { flex: 1; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); cursor: pointer; }
-.auth-tabs button.active { border-color: var(--accent); color: var(--accent); font-weight: 600; background: rgba(9, 105, 218, 0.08); }
-.auth-card label { display: block; font-size: 12px; color: var(--dim); margin: 10px 0 4px; }
-.auth-card input { width: 100%; box-sizing: border-box; }
-.auth-card .auth-submit { width: 100%; margin-top: 16px; padding: 8px; }
+.auth-card { width: 100%; max-width: 368px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 28px 26px 24px; box-shadow: 0 16px 48px rgba(0, 0, 0, .08); }
+.auth-card h2 { margin: 0 0 4px; font-size: 20px; letter-spacing: -.02em; }
+.auth-card .auth-sub { color: var(--dim); font-size: 13px; margin: 0 0 18px; }
+.auth-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.auth-tabs button { border: 0; background: none; border-radius: 0; padding: 8px 0; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--dim); font-size: 13px; font-weight: 500; cursor: pointer; }
+.auth-tabs button:hover { background: none; color: var(--fg); }
+.auth-tabs button.active { border-bottom-color: var(--accent); color: var(--fg); font-weight: 600; }
+.auth-card label { display: block; font-size: 12px; font-weight: 500; color: var(--dim); margin: 12px 0 5px; }
+.auth-card input { width: 100%; height: 38px; padding: 0 11px; border-radius: 8px; box-sizing: border-box; font-size: 13px; }
+.auth-card .auth-submit { width: 100%; height: 38px; border-radius: 8px; margin-top: 18px; font-weight: 500; }
 .auth-err { color: var(--bad, #cf222e); font-size: 12px; margin-top: 10px; min-height: 16px; }
 .composer.drag-over { outline: 2px dashed var(--accent); outline-offset: -2px; background: rgba(9, 105, 218, 0.03); }
 .att-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 12px 2px; }
