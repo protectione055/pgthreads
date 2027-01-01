@@ -187,5 +187,29 @@ class RegistrationModeTest(SecurityBase):
             self.assertFalse(os.path.exists(os.path.join(d, 'pgthreads.db')))
 
 
+class OAuthXssTest(SecurityBase):
+    def test_oauth_callback_escapes_script_breakout_and_sets_csp(self):
+        srv = Server(self.app, host='127.0.0.1', port=0, require_auth=False)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            from urllib.parse import quote
+            xss = '</script><script>alert(1)</script>'
+            st, _, raw, hdrs = self._req(
+                port, 'GET',
+                '/api/mail/gmail/callback?error=x&error_description=' + quote(xss))
+            self.assertEqual(st, 400)
+            body = raw.decode('utf-8')
+            self.assertNotIn('</script><script>alert(1)</script>', body)
+            self.assertIn('\\u003c/script\\u003e\\u003cscript\\u003e', body)
+            csp = hdrs.get('content-security-policy', '')
+            self.assertIn("script-src 'nonce-", csp)
+            self.assertIn("frame-ancestors 'none'", csp)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -5,6 +5,7 @@ import html
 import json
 import mimetypes
 import os
+import secrets
 import threading
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -109,8 +110,21 @@ class Handler(BaseHTTPRequestHandler):
                     msg_type='pgthreads-mail-auth', provider=''):
         safe_msg = html.escape(message)
         safe_title = html.escape(title)
-        payload = json.dumps({'type': msg_type, 'provider': provider,
-                              'ok': ok, 'message': message})
+        payload = (
+            json.dumps({'type': msg_type, 'provider': provider,
+                        'ok': ok, 'message': message})
+            .replace('&', '\\u0026')
+            .replace('<', '\\u003c')
+            .replace('>', '\\u003e')
+            .replace('\u2028', '\\u2028')
+            .replace('\u2029', '\\u2029')
+        )
+        nonce = secrets.token_urlsafe(16)
+        csp = (
+            "default-src 'none'; style-src 'unsafe-inline'; "
+            "script-src 'nonce-%s'; base-uri 'none'; frame-ancestors 'none'"
+            % nonce
+        )
         page = (
             '<!doctype html><meta charset="utf-8"><title>%s</title>'
             '<style>body{font:14px/1.5 -apple-system,sans-serif;padding:32px;'
@@ -118,16 +132,17 @@ class Handler(BaseHTTPRequestHandler):
             '.bad{color:#cf222e}</style>'
             '<h3 class="%s">%s</h3><p>%s</p>'
             '<p><a href="/">Return to pgthreads</a></p>'
-            '<script>try{if(window.opener){window.opener.postMessage(%s,'
+            '<script nonce="%s">try{if(window.opener){window.opener.postMessage(%s,'
             'window.location.origin);if(%s)setTimeout(()=>window.close(),700);}'
             '}catch(e){}</script>'
             % (safe_title,
                '' if ok else 'bad',
                '%s connected' % safe_title if ok else '%s failed' % safe_title,
-               safe_msg, payload, 'true' if ok else 'false')
+               safe_msg, nonce, payload, 'true' if ok else 'false')
         )
         self._send(200 if ok else 400, page.encode('utf-8'),
-                   'text/html; charset=utf-8')
+                   'text/html; charset=utf-8',
+                   extra_headers=[('Content-Security-Policy', csp)])
 
     def _guard(self, write):
         host = self.headers.get('Host', '')
