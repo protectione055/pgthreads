@@ -239,7 +239,8 @@ class OutlookFlowAndAppTest(MailBase):
         from http.client import HTTPConnection
         self.app.outlook_config('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')
         srv = Server(self.app, host='127.0.0.1', port=0,
-                     allow_hosts=('pgthreads.example.com',))
+                     allow_hosts=('pgthreads.example.com',),
+                     trust_proxy=True)
         port = srv.server_address[1]
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()

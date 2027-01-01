@@ -78,6 +78,9 @@ def main(argv=None):
     s.add_argument('--invite-code', default=None,
                    help='invite code required for web registration '
                         '(env: PGTHREADS_INVITE_CODE)')
+    s.add_argument('--trust-proxy', action='store_true', default=None,
+                   help='trust X-Forwarded-Proto and X-Real-IP/X-Forwarded-For '
+                        'from a reverse proxy (env: PGTHREADS_TRUST_PROXY=1)')
     s.add_argument('-v', '--verbose', action='store_true',
                    help='log every request')
 
@@ -142,7 +145,8 @@ def main(argv=None):
     srv = Server(app, args.host, args.port, args.verbose, args.allow_host,
                  require_auth=not args.no_auth,
                  registration_mode=args.registration_mode,
-                 invite_code=args.invite_code)
+                 invite_code=args.invite_code,
+                 trust_proxy=args.trust_proxy)
     host = '[%s]' % args.host if ':' in args.host else args.host
     print('pgthreads %s' % __version__)
     print('  lists:    %s, read from %s%s' % (

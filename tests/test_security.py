@@ -374,5 +374,62 @@ class AuthRateLimitAndPasswordTest(SecurityBase):
             srv.server_close()
 
 
+class HttpHardeningTest(SecurityBase):
+    def test_security_headers_and_proxy_trust_boundary(self):
+        # trust_proxy=False ignores X-Forwarded-Proto
+        srv = Server(self.app, host='127.0.0.1', port=0, require_auth=False,
+                     trust_proxy=False)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            st, _, _, hdrs = self._req(
+                port, 'GET', '/api/auth/me',
+                headers={'X-Forwarded-Proto': 'https'})
+            self.assertEqual(st, 200)
+            self.assertEqual(hdrs.get('x-frame-options'), 'DENY')
+            self.assertEqual(hdrs.get('referrer-policy'), 'same-origin')
+            self.assertEqual(hdrs.get('x-content-type-options'), 'nosniff')
+            self.assertIn("frame-ancestors 'none'",
+                          hdrs.get('content-security-policy', ''))
+            self.assertNotIn('strict-transport-security', hdrs)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+        # trust_proxy=True honors X-Forwarded-Proto and adds HSTS
+        srv2 = Server(self.app, host='127.0.0.1', port=0, require_auth=False,
+                      trust_proxy=True)
+        port2 = srv2.server_address[1]
+        t2 = threading.Thread(target=srv2.serve_forever, daemon=True)
+        t2.start()
+        try:
+            st, _, _, hdrs = self._req(
+                port2, 'GET', '/api/auth/me',
+                headers={'X-Forwarded-Proto': 'https'})
+            self.assertEqual(st, 200)
+            self.assertIn('max-age=',
+                          hdrs.get('strict-transport-security', ''))
+        finally:
+            srv2.shutdown()
+            srv2.server_close()
+
+    def test_internal_error_does_not_leak_exception_details(self):
+        srv = Server(self.app, host='127.0.0.1', port=0, require_auth=False)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            with mock.patch.object(self.app, 'rev',
+                                   side_effect=RuntimeError('/secret/path/boom')):
+                st, body, _, _ = self._req(port, 'GET', '/api/rev')
+            self.assertEqual(st, 500)
+            self.assertEqual(body['error'], 'internal server error')
+            self.assertNotIn('/secret/path', body['error'])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -3,6 +3,7 @@
 import hmac
 import html
 import json
+import logging
 import mimetypes
 import os
 import secrets
@@ -16,10 +17,19 @@ from . import __version__, sandbox, tools
 from .patch import Error
 from .store import SESSION_TTL, StoreError
 
+_LOG = logging.getLogger('pgthreads.server')
+
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 MAX_POST = 8 * 1024 * 1024
 LOCAL_HOSTS = {'127.0.0.1', 'localhost', '::1'}
 SESSION_COOKIE = 'pgthreads_session'
+DEFAULT_CSP = (
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; object-src 'none'; "
+    "base-uri 'none'; frame-ancestors 'none'"
+)
+SOCKET_TIMEOUT = 30
+MAX_CONNECTIONS = 64
 
 _PUBLIC_GET = {'/', '/api/auth/me'}
 _PUBLIC_POST = {'/api/auth/register', '/api/auth/login', '/api/auth/logout'}
@@ -118,6 +128,10 @@ class Handler(BaseHTTPRequestHandler):
     server_version = 'pgthreads/' + __version__
     protocol_version = 'HTTP/1.1'
 
+    def setup(self):
+        self.timeout = self.server.socket_timeout
+        BaseHTTPRequestHandler.setup(self)
+
     def log_message(self, fmt, *args):
         if self.server.verbose:
             BaseHTTPRequestHandler.log_message(self, fmt, *args)
@@ -130,7 +144,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
-        for k, v in (extra_headers or ()):
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Referrer-Policy', 'same-origin')
+        extras = list(extra_headers or ())
+        extra_names = {k.lower() for k, _ in extras}
+        if 'content-security-policy' not in extra_names:
+            self.send_header('Content-Security-Policy', DEFAULT_CSP)
+        host = (self.headers.get('Host') or '').strip()
+        if (self._scheme(host) == 'https' and
+                'strict-transport-security' not in extra_names):
+            self.send_header('Strict-Transport-Security',
+                             'max-age=31536000; includeSubDomains')
+        for k, v in extras:
             self.send_header(k, v)
         self.end_headers()
         if self.command != 'HEAD':
@@ -142,9 +167,10 @@ class Handler(BaseHTTPRequestHandler):
                    extra_headers=extra_headers)
 
     def _scheme(self, host):
-        proto = (self.headers.get('X-Forwarded-Proto') or '').split(',')[0].strip().lower()
-        if proto in ('http', 'https'):
-            return proto
+        if self.server.trust_proxy:
+            proto = (self.headers.get('X-Forwarded-Proto') or '').split(',')[0].strip().lower()
+            if proto in ('http', 'https'):
+                return proto
         ref = self.headers.get('Referer') or ''
         if ref:
             parsed = urlsplit(ref)
@@ -270,10 +296,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json({'error': str(e)}, e.status)
         except KeyError as e:
             self._json({'error': 'missing field: %s' % e}, 400)
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
             pass
-        except Exception as e:
-            self._json({'error': 'internal error: %r' % (e,)}, 500)
+        except Exception:
+            _LOG.exception('Unhandled error on %s %s', self.command, self.path)
+            self._json({'error': 'internal server error'}, 500)
 
     # ---- GET
 
@@ -454,6 +481,15 @@ class Handler(BaseHTTPRequestHandler):
         self._run(self._post, write=True)
 
     def _client_ip(self):
+        if self.server.trust_proxy:
+            real_ip = (self.headers.get('X-Real-IP') or '').strip()
+            if real_ip:
+                return real_ip[:64]
+            xff = (self.headers.get('X-Forwarded-For') or '').strip()
+            if xff:
+                hop = xff.split(',')[-1].strip()
+                if hop:
+                    return hop[:64]
         return self.client_address[0] if self.client_address else 'unknown'
 
     def _check_auth_rate(self, username=None):
@@ -625,11 +661,20 @@ class Server(ThreadingHTTPServer):
 
     def __init__(self, app, host='127.0.0.1', port=8765, verbose=False,
                  allow_hosts=(), require_auth=False,
-                 registration_mode=None, invite_code=None):
+                 registration_mode=None, invite_code=None,
+                 trust_proxy=None, socket_timeout=SOCKET_TIMEOUT,
+                 max_connections=MAX_CONNECTIONS):
         ThreadingHTTPServer.__init__(self, (host, port), Handler)
         self.app = app
         self.verbose = verbose
         self.require_auth = bool(require_auth)
+        if trust_proxy is None:
+            tp = os.environ.get('PGTHREADS_TRUST_PROXY', '0').strip().lower()
+            trust_proxy = tp in ('1', 'true', 'yes', 'on')
+        self.trust_proxy = bool(trust_proxy)
+        self.socket_timeout = max(1, int(socket_timeout or SOCKET_TIMEOUT))
+        self._conn_sem = threading.BoundedSemaphore(
+            max(1, int(max_connections or MAX_CONNECTIONS)))
         mode = (registration_mode if registration_mode is not None
                 else os.environ.get('PGTHREADS_REGISTRATION_MODE', 'auto'))
         mode = (mode or 'auto').strip().lower()
@@ -644,6 +689,23 @@ class Server(ThreadingHTTPServer):
         self.allowed_hosts = set(LOCAL_HOSTS) | {h.lower() for h in allow_hosts}
         if host not in ('', '0.0.0.0', '::'):
             self.allowed_hosts.add(host.lower())
+
+    def process_request(self, request, client_address):
+        if not self._conn_sem.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            ThreadingHTTPServer.process_request(self, request, client_address)
+        except Exception:
+            self._conn_sem.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            ThreadingHTTPServer.process_request_thread(
+                self, request, client_address)
+        finally:
+            self._conn_sem.release()
 
     def effective_registration_mode(self):
         if self.registration_mode == 'open':

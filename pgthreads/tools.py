@@ -1,12 +1,15 @@
 """MCP tools and a small JSON-RPC handler shared by stdio and HTTP."""
 
 import json
+import logging
 import sys
 import time
 
 from . import __version__, sandbox
 from .patch import Error
 from .store import StoreError
+
+_LOG = logging.getLogger('pgthreads.tools')
 
 PROTOCOLS = ('2025-06-18', '2025-03-26', '2024-11-05')
 
@@ -334,8 +337,9 @@ def handle(app, msg):
             text, is_error = 'missing argument: %s' % e, True
         except (Error, StoreError) as e:
             text, is_error = str(e), True
-        except Exception as e:      # keep the server alive
-            text, is_error = 'internal error: %r' % (e,), True
+        except Exception:      # keep the server alive
+            _LOG.exception('Unhandled MCP tool error in %s', name)
+            text, is_error = 'internal server error', True
         return {'jsonrpc': '2.0', 'id': req_id, 'result': {
             'content': [{'type': 'text', 'text': text}],
             'isError': is_error}}
